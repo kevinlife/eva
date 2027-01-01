@@ -1,0 +1,140 @@
+# Project Eva · 小姐姐狂想曲
+
+**語言：** [English](README.md) | **繁體中文** | [简体中文](README.zh-CN.md)
+
+個人影音典藏庫存（`mv.db`）、多來源磁力連結、全歷程實體位置追蹤與雙風格響應式 Web 查詢系統。
+
+---
+
+## 一、功能總覽
+
+### 1. Web 查詢系統「小姐姐狂想曲」
+- **雙視覺風格即時切換 ＋ 亮／暗雙模式**：
+  - **風格一：極簡溫潤治癒美學（Healing）** — 晨霧奶白（`#F6F4EF`）／深夜助眠深藍黑（`#0D111A`）、`28px` 有機大圓角、絲滑漸變呼吸光球、微擬物觸感按鈕。
+  - **風格二：絲絨映畫典藏誌（Velvet Atelier）** — 典藏象牙紙（`#FAF6F0`）／天鵝絨黑曜（`#100E12`）、襯線標題、香檳金懸停邊框與高密度海報牆。
+- **三形態響應式自適應佈局**：
+  - **電腦桌面（`≥ 1180px`）**：水平置中寬幅舞台（`1280px`/`1320px`）＋網格／清單切換＋右側滑出詳情抽屜（支援 `#video=<id>` 深度連結、`/` 快捷搜尋、`Esc` 關閉）。
+  - **平板／Pixel Fold 11 展開內屏（`720px–1179px`）**：自動切換為 **雙欄主從工作台**（左欄檢索清單 ＋ 右欄常駐即時詳情）。
+  - **行動裝置／Pixel Fold 11 摺疊封面屏（`< 720px`）**：單欄高觸控卡片流、一鍵複製路徑／最佳磁力按鈕、底部懸浮導覽塢。
+- **高速檢索與篩選**：
+  - 支援番號（含舊碼變體與壓縮鍵）、演員、中日文片名、片商、發行日區間與儲存池篩選（SQLite FTS5 Trigram 二階段查詢）。
+  - 快速篩選列：**`全部作品`、`NAS 在庫`、`僅磁力`、`在庫＋磁力`、`無庫存紀錄`**，以及品質與資產條件：**`4K` ＞ `中字` ＞ `清晰無碼` ＞ `無碼` ＞ `僅封面` ＞ `多檔版本` ＞ `缺片名`**。
+  - 智慧路徑偵測：主搜尋欄貼上 `/`、`\\` 或 `CACHEDEV` 片段時，自動提示一鍵跳轉「舊路徑反查」。
+- **領域約定與資料不變量**：
+  - `_C` 代表中文字幕（`is_ch_sub = 1`）。
+  - `_LTX` 代表清晰無碼流出（`is_ltx = 1` 且 `is_uncensored = 1`），**磁力最佳排序權重高於一般無碼**。
+  - 實體位置採 **Append-Only Provenance**（只增不刪，完整留存搬移歷史與遷移時間軸）。
+  - 支援人工編輯 Metadata 並鎖定（`is_metadata_locked = 1`），保護不被自動爬蟲覆蓋。
+- **冷熱分離封面與鏡像 WebP 縮圖**：
+  - 封面原圖統一存放於 `EVA_COVERS`（`/vol1/1000/Share/AVS`），即使冷儲存 NAS 離線仍可正常顯示。
+  - 縮圖快取存放於 `EVA_THUMB_CACHE_DIR`（`/vol1/1000/Share/AVS/.thumbs/`），維持與 `EVA_COVERS` 相同的 **鏡像子目錄結構**（例：`.thumbs/S/SNOS/SNOS-535/1490442L_C_w560.webp`）。
+- **唯讀查詢模式（`EVA_READONLY=true` / `--readonly`）**：
+  - 後端所有 `POST` / `PATCH` 與 `/api/triage*` 一律回傳 `403 Forbidden`。
+  - 前端自動隱藏「待識別轉正」、「NAS 掃描」、「編輯／鎖定／設為主封面」與「熱備份」按鈕，並將「系統維運」切換為「典藏統計」。
+
+### 2. CLI 工具（`eva_cli.py`）
+全繁體中文 `--help`，純文字輸出至 `stdout`；傳入 `--logfile`（支援 `{program}`、`{timestamp}`）時逐行鏡像寫檔，`--help` 絕不建立目錄或寫檔。
+
+| 指令 | 說明 |
+| :--- | :--- |
+| `python3 eva_cli.py stats` | 顯示 `mv.db` 健康度與筆數摘要 |
+| `python3 eva_cli.py scan --dry-run \| --apply [--backfill-hash]` | 增量掃描 AVS 目錄（首字 A-Z），支援跨池搬移認領與消失留痕 |
+| `python3 eva_cli.py dedup --dry-run \| --apply [--levels L1,L2]` | 分層影片去重（L1/L2 可移除，L3 僅報告，L4 分段嚴格保護） |
+| `python3 eva_cli.py enrich [--metadata] [--cover] [--code X] [--limit N] [--dry-run]` | 透過多來源 Fallback 鏈補齊缺漏 Metadata 與封面原圖 |
+| `python3 eva_cli.py fetch [tophot:10 \| topnew:10 \| id:CODE \| actors:NAME]` | 自 JAV-Pilot 抓取磁力與 Metadata 寫入 `mv.db` |
+| `python3 eva_cli.py magnet id:CODE \| actors:NAME` | 查詢最佳磁力與 NAS 在庫狀態 |
+| `python3 eva_cli.py download id:CODE \| actors:NAME[:N] [--dltool 115lite\|aria2]` | 將 BestChoice 磁力送出至下載器 |
+| `python3 eva_cli.py status [--dltool 115lite\|aria2]` | 查詢下載進度 |
+| `python3 eva_cli.py recompute` | 全表重算磁力旗標與最佳磁力（`_LTX` 優先） |
+| `python3 eva_cli.py migrate-covers --dry-run \| --apply` | 安全搬移封面原圖至 `EVA_COVER_DIR`（保留結構與歷程） |
+| `python3 eva_cli.py thumbs --dry-run \| --apply [--widths 320,560,960] [--code X] [--limit N] [--force]` | 預先批次產生鏡像 WebP 縮圖快取 |
+| `python3 eva_cli.py backup [--output PATH]` | 執行 SQLite WAL 線上熱備份 |
+| `python3 eva_cli.py export-viewer [--output DIR] [--with-db] [--compact-db]` | 匯出獨立唯讀精簡查詢包（不含爬蟲、掃描、去重與任何憑證） |
+
+---
+
+## 二、快速開始與組態說明
+
+### 1. 環境變數（純 `.env`）
+- **開發環境（DEV）**：`/vol1/1000/Share/_env/Eva.dev.env`（權限 `0600`）
+- **正式環境（Production）**：固定放置於部署根目錄下 `/vol1/1000/Share/_prd/Eva/.env`（未追蹤檔案，`git pull` 不會覆蓋，避免誤跑 `git clean -fdx` 刪除）
+- **範本檔案**：[.env.example](.env.example)
+
+```bash
+cp /vol1/1000/Share/_env/Eva.dev.env /vol1/1000/Share/_prd/Eva/.env
+chmod 600 /vol1/1000/Share/_prd/Eva/.env
+# 請將 EVA_DB_PATH 與 EVA_BACKUP_DIR 調整指向 /vol1/1000/Share/_prd/Eva/data/mv.db 與 /vol1/1000/Share/_prd/Eva/backups
+```
+
+### 2. Docker Compose 正式部署（完整管理版）
+```bash
+cd /vol1/1000/Share/_prd/Eva
+docker compose up -d --build
+```
+- 正式部署根目錄：`/vol1/1000/Share/_prd/Eva`
+- 日後更新正式環境：`cd /vol1/1000/Share/_prd/Eva && git pull && docker compose up -d --build`
+- 預設對外埠號：**`8788`**（可用 `EVA_PORT` 覆寫）
+- 健康檢查：`http://<HOST-IP>:8788/api/health`
+- 容器內已內建 `Pillow`，自動支援即時與批次 WebP 縮圖。
+
+```bash
+# 查看狀態與日誌
+docker compose ps
+docker compose logs -f --tail=50
+
+# 預熱全庫鏡像縮圖（建議先 --dry-run 預覽）
+docker exec eva-miss-rhapsody python3 eva_cli.py thumbs --dry-run
+docker exec eva-miss-rhapsody python3 eva_cli.py thumbs --apply
+```
+
+### 3. 原生啟動（零外部依賴）
+```bash
+./start_web.sh                                        # 完整管理模式
+python3 -m eva.web.server --readonly --port 8788      # 唯讀查詢模式
+```
+
+---
+
+## 三、部署至另一台純查詢主機（Read-Only Viewer）
+
+本專案支援「同倉共源 ＋ 獨立唯讀精簡產物」，查詢機**完全不需要**攜帶爬蟲、掃描器、去重、下載器或任何敏感憑證。
+
+### 方式 A：查詢機沒有 Docker（最輕量，約 130 KB 程式碼 + `dist/`）
+```bash
+# 1. 在主機產出無 WAL 的精簡查詢包（--compact-db 會清理 raw_json 並 VACUUM）
+docker exec eva-miss-rhapsody python3 eva_cli.py export-viewer \
+  --output /app/data/dist-viewer \
+  --with-db --compact-db
+
+# 2. 將 dist-viewer/ 與預熱好的 .thumbs/ 同步至查詢機（mv.db 建議先傳 .tmp 再原子覆蓋）
+# 3. 在查詢機啟動（純 Python 3.11 標準庫，免裝 Pillow）
+cd dist-viewer
+python3 viewer_server.py --port 8788
+```
+
+### 方式 B：查詢機有 Docker（極簡 `viewer` target，無 Pillow）
+```bash
+docker compose -f docker-compose.viewer.yml up -d --build
+```
+掛載方式：`data/mv.db` 與 `data/thumbs/` 皆以 `:ro` 唯讀掛載。
+
+---
+
+## 四、設計系統文件
+- 雙風格設計總覽：[DESIGN.md](DESIGN.md)
+- 風格一（極簡溫潤治癒美學）：[.stitch/DESIGN-style1-healing.md](.stitch/DESIGN-style1-healing.md)
+- 風格二（絲絨映畫典藏誌）：[.stitch/DESIGN-style2-velvet.md](.stitch/DESIGN-style2-velvet.md)
+
+---
+
+## 五、開發與測試
+```bash
+# 後端與 API 測試（18 項）
+python3 -m unittest discover -s tests -v
+
+# 前端元件架構與型別檢查（於 web-react/）
+npm install
+npm run typecheck
+npm run validate
+npm run build
+```
