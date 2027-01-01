@@ -98,6 +98,7 @@ export interface SearchQueryParams {
   readonly multi_file: boolean;
   readonly code_only: boolean;
   readonly has_cover: boolean;
+  readonly code_prefix: string;
   readonly actor: string;
   readonly sort: SortOption;
   readonly page: number;

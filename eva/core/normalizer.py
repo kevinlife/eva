@@ -33,13 +33,15 @@ _AD_PREFIX_RE = re.compile(
 
 # 不使用 \b，因 '_' 屬於 regex word char，會導致 VOD-041_[4K] 判斷失效
 _EXTRACT_PATTERNS = [
-    re.compile(r"(?<![A-Za-z0-9])(FC2-PPV-\d{5,8})(?![0-9])", re.IGNORECASE),
+    re.compile(r"(?<![A-Za-z0-9])(FC2[-_ ]?PPV[-_ ]?\d{5,8})(?![0-9])", re.IGNORECASE),
     re.compile(r"(?<![A-Za-z0-9])(FC2[-_ ]?\d{5,8})(?![0-9])", re.IGNORECASE),
     re.compile(r"(?<![A-Za-z0-9])(S-CUTE[-_ ]?\d{2,5})(?![0-9])", re.IGNORECASE),
     re.compile(r"(?<![A-Za-z0-9])(T28[-_ ]?\d{2,5})(?![0-9])", re.IGNORECASE),
     re.compile(r"(?<![A-Za-z0-9])(\d{3}[A-Z]{2,6}[-_]\d{2,5})(?![0-9])", re.IGNORECASE),
     re.compile(r"(?<![A-Za-z0-9])([A-Z]{2,6}[-_]\d{2,5})(?![0-9])", re.IGNORECASE),
 ]
+
+_FC2_PPV_NORM_RE = re.compile(r"^FC2-?PPV-?(\d{5,8})$")
 
 _WRAPPER_PREFIX_RE = re.compile(r"^(?:R-|K9|TKT|[34579])([A-Z]{2,6}-\d{2,5}[A-Z]?)$")
 _STD_ALPHA_NUM_RE = re.compile(r"^([A-Z]{2,8})-(\d+)([A-Z]?)$")
@@ -88,6 +90,10 @@ def normalize_code(raw_code: str) -> str:
         return ""
     code = re.sub(r"[\s_]+", "-", code)
     code = re.sub(r"-{2,}", "-", code).strip("-")
+
+    m_fc2 = _FC2_PPV_NORM_RE.match(code)
+    if m_fc2:
+        return f"FC2-PPV-{m_fc2.group(1)}"
 
     m_wrap = _WRAPPER_PREFIX_RE.match(code)
     if m_wrap:

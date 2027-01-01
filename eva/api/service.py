@@ -248,6 +248,7 @@ class EvaService:
         multi_file: bool = False,
         code_only: bool = False,
         has_cover: bool = False,
+        code_prefix: str = "",
         actor: str = "",
         sort: str = "release_desc",
         page: int = 1,
@@ -414,6 +415,21 @@ class EvaService:
                     OR EXISTS (SELECT 1 FROM video_sources vs WHERE vs.video_id = v.video_id AND vs.cover_url IS NOT NULL AND TRIM(vs.cover_url) != '')
                 )"""
             )
+        if code_prefix.strip():
+            pfx = code_prefix.strip().upper()
+            where_clauses.append(
+                """v.video_id IN (
+                    SELECT video_id FROM videos
+                    WHERE merged_into_video_id IS NULL
+                      AND UPPER(COALESCE(canonical_code, '')) LIKE ? ESCAPE '\\'
+                    UNION
+                    SELECT mf.video_id FROM media_files mf
+                    JOIN storage_roots sr ON sr.root_id = mf.storage_root_id
+                    WHERE mf.status = 'present'
+                      AND UPPER(sr.root_code) IN (?, ?)
+                )"""
+            )
+            params.extend([f"{_escape_like(pfx)}%", pfx, f"JCD_{pfx}"])
 
         if actor.strip():
             where_clauses.append(

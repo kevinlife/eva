@@ -74,6 +74,18 @@ def _parse_bool(val: str, default: bool = False) -> bool:
     return default
 
 
+@dataclass(frozen=True)
+class ExtraRootConfig:
+    root_code: str
+    display_name: str
+    nas_linux_path: Path
+    smb_unc_path: str | None = None
+    macos_smb_path: str | None = None
+    pool_group: str = "nas_cachedev4"
+    code_prefix: str = ""
+    alpha_only: bool = False
+
+
 @dataclass
 class EvaSettings:
     env_file: Path | None
@@ -107,6 +119,7 @@ class EvaSettings:
     http_timeout_sec: int = 25
     http_proxy: str = ""
     readonly: bool = False
+    extra_roots: list[ExtraRootConfig] = field(default_factory=list)
 
     def register_secrets(self, logger: EvaLogger) -> None:
         """將所有敏感憑證註冊至日誌遮罩清單，防止意外輸出。"""
@@ -186,6 +199,28 @@ def load_settings(env_file: str | Path | None = None) -> EvaSettings:
 
     proxy = get("EVA_HTTP_PROXY", "") or jp_ext.get("JAV_PILOT_PROXY", "").strip()
 
+    extra_roots_raw = get("EVA_EXTRA_ROOTS", "")
+    extra_roots: list[ExtraRootConfig] = []
+    for raw_code in extra_roots_raw.split(","):
+        rc = raw_code.strip().upper()
+        if not rc:
+            continue
+        r_path = get(f"EVA_ROOT_{rc}_PATH", "")
+        if not r_path:
+            continue
+        extra_roots.append(
+            ExtraRootConfig(
+                root_code=rc,
+                display_name=get(f"EVA_ROOT_{rc}_NAME", rc),
+                nas_linux_path=Path(r_path).expanduser(),
+                smb_unc_path=get(f"EVA_ROOT_{rc}_SMB_UNC", "") or None,
+                macos_smb_path=get(f"EVA_ROOT_{rc}_MACOS_SMB", "") or None,
+                pool_group=get(f"EVA_ROOT_{rc}_POOL_GROUP", "nas_cachedev4"),
+                code_prefix=get(f"EVA_ROOT_{rc}_PREFIX", "").upper(),
+                alpha_only=_parse_bool(get(f"EVA_ROOT_{rc}_ALPHA_ONLY", "false"), default=False),
+            )
+        )
+
     return EvaSettings(
         env_file=resolved_env_file,
         db_path=Path(get("EVA_DB_PATH", str(PROJECT_ROOT / "data" / "mv.db"))).expanduser(),
@@ -217,4 +252,5 @@ def load_settings(env_file: str | Path | None = None) -> EvaSettings:
         http_timeout_sec=int(get("EVA_HTTP_TIMEOUT_SEC", "25")),
         http_proxy=proxy,
         readonly=_parse_bool(get("EVA_READONLY", "false"), default=False),
+        extra_roots=extra_roots,
     )

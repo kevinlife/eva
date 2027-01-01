@@ -59,11 +59,13 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     # scan
-    p_scan = sub.add_parser("scan", parents=[common], help="增量掃描 EVA_AVS_ROOT（首字 A-Z），處理新增檔案、跨池搬移認領與消失留痕。")
+    p_scan = sub.add_parser("scan", parents=[common], help="增量掃描 EVA_AVS_ROOT（或指定獨立集群如 JCD_FC2），處理新增、跨池搬移認領與消失留痕。")
     mode_scan = p_scan.add_mutually_exclusive_group()
     mode_scan.add_argument("--dry-run", action="store_true", help="唯讀預覽掃描結果（預設）。")
     mode_scan.add_argument("--apply", action="store_true", help="正式寫入掃描結果至 mv.db。")
     p_scan.add_argument("--backfill-hash", action="store_true", help="順便補計算缺失的 quick_hash 指紋。")
+    p_scan.add_argument("--root", type=str, default="JCD_AVS", help="指定掃描儲存池代碼（預設：JCD_AVS；可設 JCD_FC2 或 all 掃描主庫＋全部獨立集群）。")
+    p_scan.add_argument("--reconcile-csd-prefix", type=str, default=None, help="對帳 CSD_VOL02 底下指定前綴的殘留紀錄（例：FC2），確認雙池皆無後標記 missing。")
 
     # dedup
     p_dedup = sub.add_parser("dedup", parents=[common], help="AVS A-Z 影片分層去重（L1 同檔 + L2 _NNN 資料夾直接刪除；L3 僅報告；L4 分段保護）。")
@@ -317,8 +319,26 @@ def main(argv: list[str] | None = None) -> int:
 
         if cmd == "scan":
             dry = not args.apply
-            rep = run_scan(settings, logger, dry_run=dry, backfill_hash=args.backfill_hash)
-            return 1 if rep.safety_aborted else 0
+            root_arg = (args.root or "JCD_AVS").strip()
+            if root_arg.lower() == "all":
+                targets = [("JCD_AVS", None)] + [
+                    (er.root_code, er.code_prefix or None) for er in settings.extra_roots
+                ]
+            else:
+                targets = [(root_arg.upper(), args.reconcile_csd_prefix)]
+            any_aborted = False
+            for rc, csd_pfx in targets:
+                rep = run_scan(
+                    settings,
+                    logger,
+                    dry_run=dry,
+                    backfill_hash=args.backfill_hash,
+                    root_code=rc,
+                    reconcile_csd_prefix=csd_pfx,
+                )
+                if rep.safety_aborted:
+                    any_aborted = True
+            return 1 if any_aborted else 0
 
         if cmd == "dedup":
             dry = not args.apply

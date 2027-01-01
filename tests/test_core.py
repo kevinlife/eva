@@ -44,10 +44,19 @@ class TestSettingsAndLogger(unittest.TestCase):
                 f"EVA_AVS_ROOT={root}/AVS\n"
                 f"JAV_PILOT_ENV_PATH={jp_env}\n"
                 f"DL_ENV_PATH={dl_env}\n"
-                "EVA_ENRICH_SOURCES=jav_pilot,javbus\n",
+                "EVA_ENRICH_SOURCES=jav_pilot,javbus\n"
+                f"EVA_EXTRA_ROOTS=JCD_FC2\n"
+                f"EVA_ROOT_JCD_FC2_NAME=JCD FC2\n"
+                f"EVA_ROOT_JCD_FC2_PATH={root}/FC2\n"
+                "EVA_ROOT_JCD_FC2_SMB_UNC=\\\\nas\\FC2\n"
+                "EVA_ROOT_JCD_FC2_PREFIX=FC2\n",
                 encoding="utf-8",
             )
             st = load_settings(eva_env)
+            self.assertEqual(len(st.extra_roots), 1)
+            self.assertEqual(st.extra_roots[0].root_code, "JCD_FC2")
+            self.assertEqual(st.extra_roots[0].code_prefix, "FC2")
+            self.assertEqual(st.extra_roots[0].smb_unc_path, r"\\nas\FC2")
             self.assertEqual(st.jav_pilot_username, "alice")
             self.assertEqual(st.jav_pilot_password, "super_secret_pw")
             self.assertEqual(st.aria2_rpc_secret, "aria_tok_9999")
@@ -127,6 +136,12 @@ class TestNormalizerDomainRules(unittest.TestCase):
         self.assertEqual(compact_alias_key("ABP-041"), "ABP41")
         self.assertEqual(extract_code_from_filename("hhd800.com@ABF-129.mp4"), "ABF-129")
         self.assertEqual(extract_code_from_filename("1024fj.com_ABP-606_UNCENSORED_LEAKED.mp4"), "ABP-606")
+        # FC2 獨立集群變體正規化
+        self.assertEqual(extract_code_from_filename("FC2PPV-1505872.mp4"), "FC2-PPV-1505872")
+        self.assertEqual(extract_code_from_filename("Fc2 PPV 2627836.mp4"), "FC2-PPV-2627836")
+        self.assertEqual(extract_code_from_filename("FC2-PPV 778927.txt"), "FC2-PPV-778927")
+        self.assertEqual(extract_code_from_filename("fc2ppv-807966-C.mp4"), "FC2-PPV-807966")
+        self.assertEqual(normalize_code("FC2PPV-941344"), "FC2-PPV-941344")
 
     def test_ch_sub_and_ltx_priority_rules(self) -> None:
         # _C 代表中文字幕（不應誤判為 part C）

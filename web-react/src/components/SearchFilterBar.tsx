@@ -86,6 +86,7 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
     query.multi_file ||
     query.code_only ||
     query.has_cover ||
+    Boolean(query.code_prefix) ||
     Boolean(query.actor);
 
   const qualityFlags: readonly {
@@ -233,6 +234,20 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
               </button>
             );
           })}
+
+          <button
+            type="button"
+            onClick={() =>
+              onUpdateFilter('code_prefix', query.code_prefix.toUpperCase() === 'FC2' ? '' : 'FC2')
+            }
+            className={`tactile-press shrink-0 rounded-theme-pill border px-3 py-1.5 font-mono text-xs font-medium transition-all ${
+              query.code_prefix.toUpperCase() === 'FC2'
+                ? 'border-accent bg-accent text-white shadow-theme-btn dark:border-accent dark:bg-accent dark:text-canvas'
+                : 'border-hairline bg-subtle/80 text-ink-muted hover:border-accent/40 hover:text-ink dark:border-hairline dark:bg-subtle/80 dark:text-ink-muted dark:hover:text-ink'
+            }`}
+          >
+            FC2
+          </button>
         </div>
 
         {/* 右側排序、進階篩選、版型切換 */}

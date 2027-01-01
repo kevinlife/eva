@@ -19,7 +19,7 @@ Personal media archive (`mv.db`), multi-source magnet aggregation, append-only p
 - **Fast Search & Filtering**:
   - SQLite FTS5 Trigram two-stage search by catalog code (including legacy aliases & compact keys), actor, Chinese/Japanese title, maker, release date range, and storage pool.
   - Quick filters: **`All`**, **`In Stock`**, **`Magnet Only`**, **`Stock + Magnet`**, **`No Stock`**.
-  - Quality & asset pills (ordered): **`4K` > `Chinese Sub` (`中字`) > `High-Clarity Uncensored` (`清晰無碼` / `_LTX`) > `Uncensored` (`無碼`) > `Has Cover` (`僅封面`) > `Multi-File` > `Code Only`**.
+  - Quality & asset pills (ordered): **`4K` > `Chinese Sub` (`中字`) > `High-Clarity Uncensored` (`清晰無碼` / `_LTX`) > `Uncensored` (`無碼`) > `Has Cover` (`僅封面`) > `Multi-File` > `Code Only` > `FC2`**.
   - Smart path detection: pasting `/`, `\`, or `CACHEDEV` fragments prompts a one-click jump to **Location Reverse Lookup**.
 - **Domain Rules & Data Invariants**:
   - `_C` indicates Chinese subtitles (`is_ch_sub = 1`).
@@ -39,7 +39,7 @@ Plain-text output to `stdout` (no JSON console/log output). Supports `--logfile`
 | Command | Description |
 | :--- | :--- |
 | `python3 eva_cli.py stats` | Display `mv.db` health and table counts summary |
-| `python3 eva_cli.py scan --dry-run \| --apply [--backfill-hash]` | Incremental AVS scan (A–Z top dirs), cross-pool move detection, and deletion tracking |
+| `python3 eva_cli.py scan --dry-run \| --apply [--root CODE\|all] [--reconcile-csd-prefix PFX] [--backfill-hash]` | Incremental scan of main AVS library or standalone clusters (e.g. `JCD_FC2`), cross-pool move detection, and deletion/missing tracking |
 | `python3 eva_cli.py dedup --dry-run \| --apply [--levels L1,L2]` | Tiered video deduplication (L1/L2 removable, L3 report-only, L4 multi-part protected) |
 | `python3 eva_cli.py enrich [--metadata] [--cover] [--code X] [--limit N] [--dry-run]` | Enrich missing metadata and download covers via multi-source fallback chain |
 | `python3 eva_cli.py fetch [tophot:10 \| topnew:10 \| id:CODE \| actors:NAME]` | Fetch magnets and metadata from JAV-Pilot into `mv.db` |
@@ -65,6 +65,7 @@ Plain-text output to `stdout` (no JSON console/log output). Supports `--logfile`
 cp .env.example .env
 chmod 600 .env
 # Set EVA_HOST_COVER_DIR, EVA_HOST_AVS_ROOT, EVA_HOST_LOG_DIR to your actual host paths
+# Optional standalone clusters (e.g. JCD_FC2, JCD_VR): configure EVA_EXTRA_ROOTS and EVA_ROOT_<CODE>_*
 ```
 
 ### Docker Compose Production Deployment (Full Management Edition)

@@ -74,6 +74,7 @@ export function searchVideos(query: SearchQueryParams): Promise<SearchResponse> 
   if (query.multi_file) params.set('multi_file', '1');
   if (query.code_only) params.set('code_only', '1');
   if (query.has_cover) params.set('has_cover', '1');
+  if (query.code_prefix.trim()) params.set('code_prefix', query.code_prefix.trim());
   if (query.actor.trim()) params.set('actor', query.actor.trim());
   params.set('sort', query.sort);
   params.set('page', String(query.page));

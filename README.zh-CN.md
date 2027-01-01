@@ -18,7 +18,7 @@
   - **移动设备／Pixel Fold 11 折叠封面屏（`< 720px`）**：单栏高触控卡片流、一键复制路径／最佳磁力按钮、底部悬浮导航坞。
 - **高速检索与筛选**：
   - 支持番号（含旧码变体与压缩键）、演员、中日文片名、片商、发行日期区间与存储池筛选（SQLite FTS5 Trigram 二阶段查询）。
-  - 快速筛选列：**`全部作品`、`NAS 在库`、`仅磁力`、`在库＋磁力`、`无库存记录`**，以及画质与资产条件：**`4K` ＞ `中字` ＞ `清晰无码` ＞ `无码` ＞ `仅封面` ＞ `多档版本` ＞ `缺片名`**。
+  - 快速筛选列：**`全部作品`、`NAS 在库`、`仅磁力`、`在库＋磁力`、`无库存记录`**，以及画质与资产条件：**`4K` ＞ `中字` ＞ `清晰无码` ＞ `无码` ＞ `仅封面` ＞ `多档版本` ＞ `缺片名` ＞ `FC2`**。
   - 智能路径检测：主搜索栏粘贴 `/`、`\\` 或 `CACHEDEV` 片段时，自动提示一键跳转「旧路径反查」。
 - **领域约定与数据不变量**：
   - `_C` 代表中文字幕（`is_ch_sub = 1`）。
@@ -38,7 +38,7 @@
 | 指令 | 说明 |
 | :--- | :--- |
 | `python3 eva_cli.py stats` | 显示 `mv.db` 健康度与记录数摘要 |
-| `python3 eva_cli.py scan --dry-run \| --apply [--backfill-hash]` | 增量扫描 AVS 目录（首字 A-Z），支持跨池搬移认领与消失留痕 |
+| `python3 eva_cli.py scan --dry-run \| --apply [--root CODE\|all] [--reconcile-csd-prefix PFX] [--backfill-hash]` | 增量扫描主库或独立集群（如 `JCD_FC2`），支持跨池搬移认领与消失／missing 留痕 |
 | `python3 eva_cli.py dedup --dry-run \| --apply [--levels L1,L2]` | 分层视频去重（L1/L2 可移除，L3 仅报告，L4 分段严格保护） |
 | `python3 eva_cli.py enrich [--metadata] [--cover] [--code X] [--limit N] [--dry-run]` | 通过多来源 Fallback 链补齐缺漏 Metadata 与封面原图 |
 | `python3 eva_cli.py fetch [tophot:10 \| topnew:10 \| id:CODE \| actors:NAME]` | 自 JAV-Pilot 抓取磁力与 Metadata 写入 `mv.db` |
@@ -64,6 +64,7 @@
 cp .env.example .env
 chmod 600 .env
 # 依实际环境填入 EVA_HOST_COVER_DIR、EVA_HOST_AVS_ROOT、EVA_HOST_LOG_DIR 等主机路径
+# 选填独立集群（如 JCD_FC2、JCD_VR）：配置 EVA_EXTRA_ROOTS 与 EVA_ROOT_<CODE>_*
 ```
 
 ### 2. Docker Compose 正式部署（完整管理版）

@@ -11,7 +11,7 @@ import unittest
 from eva.core.db import connect_db
 from eva.core.eva_writer import EvaWriter
 from eva.core.logger import EvaLogger
-from eva.core.settings import EvaSettings
+from eva.core.settings import EvaSettings, ExtraRootConfig
 from eva.services.cover_migrator import run_migrate_covers
 from eva.services.dedup import _MIN_L1_BYTES, run_dedup
 from eva.services.scanner import run_scan
@@ -345,6 +345,101 @@ class TestScannerAndDedup(unittest.TestCase):
             rep2 = run_migrate_covers(st, logger, dry_run=False, alpha_only=False)
             self.assertEqual(rep2.dedup_removed_src, 1)
             self.assertFalse(f_old.exists())
+
+    def test_scan_extra_root_fc2_cross_pool_and_missing_reconcile(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            fc2_dir = root / "FC2"
+            fc2_dir.mkdir(parents=True, exist_ok=True)
+            st = _make_settings(root)
+            st.extra_roots = [
+                ExtraRootConfig(
+                    root_code="JCD_FC2",
+                    display_name="JCD FC2 獨立集群",
+                    nas_linux_path=fc2_dir,
+                    smb_unc_path=r"\\spa\JCD\FC2",
+                    macos_smb_path="smb://spa/JCD/FC2",
+                    pool_group="nas_cachedev4",
+                    code_prefix="FC2",
+                    alpha_only=False,
+                )
+            ]
+            ids = _init_temp_db(st)
+
+            moved_bytes = b"fc2-video-moved" * 50
+            with EvaWriter(st.db_path) as w:
+                v1, _ = w.find_or_create_coded_video("FC2-PPV-941344", metadata_source="test")
+                w.upsert_media_file_and_location(
+                    video_id=v1,
+                    storage_root_id=ids["CSD_VOL02"],
+                    relative_path="FC2/[7sht.me]FC2PPV-941344/FC2PPV-941344.mp4",
+                    size_bytes=len(moved_bytes),
+                    asset_type="video",
+                )
+                v2, _ = w.find_or_create_coded_video("FC2-PPV-597145", metadata_source="test")
+                w.upsert_media_file_and_location(
+                    video_id=v2,
+                    storage_root_id=ids["CSD_VOL02"],
+                    relative_path="FC2/fc2-ppv-597145-1.mp4",
+                    size_bytes=999,
+                    asset_type="video",
+                )
+
+            # 實體新集群有搬過去的 FC2PPV-941344（去掉前綴）與新增 .txt，不含 FC2-PPV-597145
+            new_vid = fc2_dir / "FC2PPV-941344" / "FC2PPV-941344.mp4"
+            new_vid.parent.mkdir(parents=True, exist_ok=True)
+            new_vid.write_bytes(moved_bytes)
+            new_txt = fc2_dir / "FC2PPV-941344" / "FC2PPV-941344.txt"
+            new_txt.write_text("info", encoding="utf-8")
+
+            logger = EvaLogger(stream=io.StringIO())
+            rep_dry = run_scan(st, logger, dry_run=True, root_code="JCD_FC2", reconcile_csd_prefix="FC2")
+            self.assertEqual(rep_dry.disk_files, 2)
+            self.assertEqual(rep_dry.moved_cross_pool, 1)
+            self.assertEqual(rep_dry.added_files, 1)
+            self.assertEqual(rep_dry.marked_missing, 1)
+            self.assertEqual(rep_dry.errors, 0)
+
+            rep_apply = run_scan(st, logger, dry_run=False, root_code="JCD_FC2", reconcile_csd_prefix="FC2")
+            self.assertEqual(rep_apply.moved_cross_pool, 1)
+            self.assertEqual(rep_apply.added_files, 1)
+            self.assertEqual(rep_apply.marked_missing, 1)
+
+            conn = connect_db(st.db_path, read_only=True)
+            try:
+                fc2_root_id = int(conn.execute("SELECT root_id FROM storage_roots WHERE root_code='JCD_FC2'").fetchone()[0])
+                moved_row = conn.execute(
+                    "SELECT storage_root_id, relative_path, status FROM media_files WHERE video_id=? AND asset_type='video'",
+                    (v1,),
+                ).fetchone()
+                self.assertEqual(moved_row["storage_root_id"], fc2_root_id)
+                self.assertEqual(moved_row["relative_path"], "FC2PPV-941344/FC2PPV-941344.mp4")
+                self.assertEqual(moved_row["status"], "present")
+
+                miss_row = conn.execute(
+                    "SELECT status FROM media_files WHERE video_id=?", (v2,)
+                ).fetchone()
+                self.assertEqual(miss_row["status"], "missing")
+                miss_loc = conn.execute(
+                    "SELECT location_state FROM physical_locations WHERE video_id=? AND location_type='file'",
+                    (v2,),
+                ).fetchone()
+                self.assertEqual(miss_loc["location_state"], "missing")
+                # 確認舊 CSD moved_out 位置仍永久保留
+                old_loc = conn.execute(
+                    "SELECT location_state FROM physical_locations WHERE video_id=? AND storage_root_id=?",
+                    (v1, ids["CSD_VOL02"]),
+                ).fetchone()
+                self.assertEqual(old_loc["location_state"], "moved_out")
+            finally:
+                conn.close()
+
+            # 驗證冪等性
+            rep_idemp = run_scan(st, logger, dry_run=True, root_code="JCD_FC2", reconcile_csd_prefix="FC2")
+            self.assertEqual(rep_idemp.unchanged, 2)
+            self.assertEqual(rep_idemp.moved_cross_pool, 0)
+            self.assertEqual(rep_idemp.added_files, 0)
+            self.assertEqual(rep_idemp.marked_missing, 0)
 
 
 if __name__ == "__main__":

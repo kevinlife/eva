@@ -92,6 +92,49 @@ def ensure_storage_roots(conn: sqlite3.Connection, settings: EvaSettings) -> dic
             (cover_path,),
         )
 
+    # 註冊額外獨立集群儲存池（如 JCD_FC2、未來 JCD_VR 等）
+    for er in getattr(settings, "extra_roots", ()):
+        er_path = str(er.nas_linux_path)
+        is_container_er = er_path.startswith("/app/")
+        existing_er = conn.execute(
+            "SELECT root_id, nas_linux_path FROM storage_roots WHERE root_code = ?",
+            (er.root_code,),
+        ).fetchone()
+        if existing_er is None:
+            conn.execute(
+                """
+                INSERT INTO storage_roots (
+                    root_code, display_name, nas_linux_path, smb_unc_path, macos_smb_path,
+                    pool_group, is_active, is_legacy, notes
+                ) VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?)
+                """,
+                (
+                    er.root_code,
+                    er.display_name,
+                    er_path,
+                    er.smb_unc_path,
+                    er.macos_smb_path,
+                    er.pool_group,
+                    f"獨立集群（prefix={er.code_prefix or '-'}）",
+                ),
+            )
+        elif not (is_container_er and existing_er["nas_linux_path"]):
+            conn.execute(
+                """
+                UPDATE storage_roots
+                SET display_name = ?, nas_linux_path = ?, smb_unc_path = ?, macos_smb_path = ?, pool_group = ?
+                WHERE root_code = ?
+                """,
+                (
+                    er.display_name,
+                    er_path,
+                    er.smb_unc_path,
+                    er.macos_smb_path,
+                    er.pool_group,
+                    er.root_code,
+                ),
+            )
+
     return {
         str(r["root_code"]): int(r["root_id"])
         for r in conn.execute("SELECT root_code, root_id FROM storage_roots")

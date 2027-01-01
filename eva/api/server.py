@@ -168,6 +168,7 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                     multi_file=_qs_bool(qs, "multi_file"),
                     code_only=_qs_bool(qs, "code_only"),
                     has_cover=_qs_bool(qs, "has_cover"),
+                    code_prefix=_qs_first(qs, "code_prefix") or ("FC2" if _qs_bool(qs, "is_fc2") else ""),
                     actor=_qs_first(qs, "actor"),
                     sort=_qs_first(qs, "sort", "release_desc"),
                     page=_qs_int(qs, "page", 1),

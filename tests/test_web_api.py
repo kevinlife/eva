@@ -233,6 +233,17 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(res["items"][0]["canonical_code"], "SNOS-535")
         self.assertTrue(res["items"][0]["mag_has_ltx"])
 
+        # FC2 篩選膠囊（code_prefix 與 is_fc2 相容參數）
+        st, fc2_none = self._req_json("GET", "/api/search?code_prefix=FC2")
+        self.assertEqual(st, 200)
+        self.assertEqual(fc2_none["total"], 0)
+        st, fc2_alias = self._req_json("GET", "/api/search?is_fc2=1")
+        self.assertEqual(st, 200)
+        self.assertEqual(fc2_alias["total"], 0)
+        st, snos_pfx = self._req_json("GET", "/api/search?code_prefix=SNOS")
+        self.assertEqual(st, 200)
+        self.assertEqual(snos_pfx["total"], 1)
+
     def test_detail_patch_and_cover_etag(self) -> None:
         st, det = self._req_json("GET", f"/api/videos/{self.vid1}")
         self.assertEqual(st, 200)

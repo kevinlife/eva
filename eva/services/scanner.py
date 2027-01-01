@@ -52,11 +52,19 @@ def should_skip_file(name: str) -> bool:
 
 
 def _folder_code_candidate(rel_dir: str) -> str | None:
-    leaf = PurePosixPath(rel_dir).name
-    stripped = _SUFFIX_DIR_RE.sub("", leaf)
-    return extract_code_from_filename("", stripped) or (
-        normalize_code(stripped) if re.match(r"^[A-Za-z0-9]{1,8}-\d{1,6}[A-Za-z]?$", stripped) else None
-    )
+    p = PurePosixPath(rel_dir)
+    # 先檢查當前資料夾，再往父層檢查一層（支援 FC2-PPV 778927/FC2-PPV-778927-HD 等巢狀目錄）
+    candidates = [p.name]
+    if p.parent and p.parent.name and p.parent.name not in (".", "/"):
+        candidates.append(p.parent.name)
+    for leaf in candidates:
+        stripped = _SUFFIX_DIR_RE.sub("", leaf)
+        got = extract_code_from_filename("", stripped) or (
+            normalize_code(stripped) if re.match(r"^[A-Za-z0-9]{1,8}-\d{1,6}[A-Za-z]?$", stripped) else None
+        )
+        if got:
+            return got
+    return None
 
 
 @dataclass
@@ -76,10 +84,31 @@ class ScanReport:
     added_videos: int = 0
     added_by_type: dict[str, int] = field(default_factory=dict)
     marked_deleted: int = 0
+    marked_missing: int = 0
     deleted_by_type: dict[str, int] = field(default_factory=dict)
     unidentified_created: int = 0
     safety_aborted: bool = False
     errors: int = 0
+
+
+def _resolve_scan_target(
+    settings: EvaSettings,
+    conn: sqlite3.Connection,
+    root_code: str,
+) -> tuple[str, Path, bool]:
+    rc = (root_code or "JCD_AVS").strip().upper()
+    if rc == "JCD_AVS":
+        return rc, settings.avs_root, settings.scan_alpha_only
+    for er in getattr(settings, "extra_roots", ()):
+        if er.root_code.upper() == rc:
+            return rc, er.nas_linux_path, er.alpha_only
+    row = conn.execute(
+        "SELECT nas_linux_path FROM storage_roots WHERE UPPER(root_code) = ?",
+        (rc,),
+    ).fetchone()
+    if row and row["nas_linux_path"]:
+        return rc, Path(str(row["nas_linux_path"])), False
+    raise RuntimeError(f"找不到要掃描的 storage_root：{rc}")
 
 
 def run_scan(
@@ -88,21 +117,17 @@ def run_scan(
     *,
     dry_run: bool = True,
     backfill_hash: bool = False,
+    root_code: str = "JCD_AVS",
+    reconcile_csd_prefix: str | None = None,
 ) -> ScanReport:
-    """增量掃描 EVA_AVS_ROOT（預設僅首字 A-Z 目錄）並與 mv.db 比對同步。"""
+    """增量掃描指定儲存池（預設 JCD_AVS A-Z，亦支援 JCD_FC2 等獨立集群），處理新增、跨池搬移認領與消失留痕。"""
     started_at = now_utc8_str()
-    avs_root = settings.avs_root
+    rc_upper = (root_code or "JCD_AVS").strip().upper()
     report = ScanReport(
         dry_run=dry_run,
-        avs_root=str(avs_root),
-        alpha_only=settings.scan_alpha_only,
+        avs_root=str(settings.avs_root) if rc_upper == "JCD_AVS" else rc_upper,
+        alpha_only=settings.scan_alpha_only if rc_upper == "JCD_AVS" else False,
     )
-
-    if not avs_root.is_dir():
-        logger.error(f"掃描根目錄不存在或未掛載：{avs_root}")
-        report.safety_aborted = True
-        report.errors += 1
-        return report
 
     conn = connect_db(settings.db_path, busy_timeout_ms=settings.busy_timeout_ms, read_only=dry_run)
     try:
@@ -115,59 +140,94 @@ def run_scan(
             root_rows = ensure_storage_roots(conn, settings)
             conn.commit()
 
-        jcd_root_id = root_rows.get("JCD_AVS")
-        csd_root_id = root_rows.get("CSD_VOL02")
-        if jcd_root_id is None:
-            raise RuntimeError("mv.db 缺少 storage_roots: JCD_AVS")
+        try:
+            rc_upper, scan_root, alpha_only = _resolve_scan_target(settings, conn, rc_upper)
+        except RuntimeError as exc:
+            logger.error(str(exc))
+            report.safety_aborted = True
+            report.errors += 1
+            return report
 
-        # 載入既有 JCD_AVS（符合 A-Z 篩選範圍）與 CSD_VOL02 檔案索引
+        report.avs_root = str(scan_root)
+        report.alpha_only = alpha_only
+
+        if not scan_root.is_dir():
+            logger.error(f"掃描根目錄不存在或未掛載：{scan_root}")
+            report.safety_aborted = True
+            report.errors += 1
+            return report
+
+        target_root_id = root_rows.get(rc_upper)
+        csd_root_id = root_rows.get("CSD_VOL02")
+        if target_root_id is None and not dry_run:
+            raise RuntimeError(f"mv.db 缺少 storage_roots: {rc_upper}")
+
+        # 載入既有目標池（若 alpha_only 則限 A-Z）與其他可作為跨池搬移來源之檔案索引
         def in_scope(rel_path: str) -> bool:
-            if not settings.scan_alpha_only:
+            if not alpha_only:
                 return True
             first = rel_path.split("/", 1)[0] if rel_path else ""
             return is_alpha_top_dir(first)
 
-        jcd_db: dict[str, dict] = {}
-        jcd_present_in_scope = 0
-        jcd_by_inode: dict[tuple[int, int, int], list[dict]] = defaultdict(list)
-        jcd_missing_by_size_name: dict[tuple[int, str], list[dict]] = defaultdict(list)
+        target_db: dict[str, dict] = {}
+        target_present_in_scope = 0
+        target_by_inode: dict[tuple[int, int, int], list[dict]] = defaultdict(list)
+        target_missing_by_size_name: dict[tuple[int, str], list[dict]] = defaultdict(list)
 
-        for r in conn.execute(
-            "SELECT * FROM media_files WHERE storage_root_id = ?", (jcd_root_id,)
-        ):
-            rel = str(r["relative_path"])
-            if not in_scope(rel):
-                continue
-            item = dict(r)
-            jcd_db[rel] = item
-            if item["status"] == "present":
-                jcd_present_in_scope += 1
-            if item["dev_id"] is not None and item["inode"] is not None and item["size_bytes"] is not None:
-                jcd_by_inode[(int(item["dev_id"]), int(item["inode"]), int(item["size_bytes"]))].append(item)
-            if item["status"] in ("missing", "deleted") and item["size_bytes"] is not None:
-                jcd_missing_by_size_name[(int(item["size_bytes"]), str(item["filename"]).lower())].append(item)
-
-        csd_by_size_name: dict[tuple[int, str], list[dict]] = defaultdict(list)
-        csd_by_vid_size: dict[tuple[int, int], list[dict]] = defaultdict(list)
-        if csd_root_id is not None:
+        if target_root_id is not None:
             for r in conn.execute(
-                "SELECT * FROM media_files WHERE storage_root_id = ? AND status = 'present'",
-                (csd_root_id,),
+                "SELECT * FROM media_files WHERE storage_root_id = ?", (target_root_id,)
             ):
+                rel = str(r["relative_path"])
+                if not in_scope(rel):
+                    continue
                 item = dict(r)
-                if item["size_bytes"] is not None:
-                    sz = int(item["size_bytes"])
-                    csd_by_size_name[(sz, str(item["filename"]).lower())].append(item)
-                    csd_by_vid_size[(int(item["video_id"]), sz)].append(item)
+                target_db[rel] = item
+                if item["status"] == "present":
+                    target_present_in_scope += 1
+                if item["dev_id"] is not None and item["inode"] is not None and item["size_bytes"] is not None:
+                    target_by_inode[(int(item["dev_id"]), int(item["inode"]), int(item["size_bytes"]))].append(item)
+                if item["status"] in ("missing", "deleted") and item["size_bytes"] is not None:
+                    target_missing_by_size_name[(int(item["size_bytes"]), str(item["filename"]).lower())].append(item)
+
+        other_by_size_name: dict[tuple[int, str], list[dict]] = defaultdict(list)
+        other_by_vid_size: dict[tuple[int, int], list[dict]] = defaultdict(list)
+        cross_pool_rows = conn.execute(
+            """
+            SELECT m.*, sr.root_code, sr.nas_linux_path AS root_linux_path
+            FROM media_files m
+            JOIN storage_roots sr ON sr.root_id = m.storage_root_id
+            WHERE m.storage_root_id != ?
+              AND sr.root_code != 'EVA_COVERS'
+              AND sr.is_legacy = 0
+              AND m.asset_type = 'video'
+              AND m.status = 'present'
+            """,
+            (target_root_id if target_root_id is not None else -1,),
+        ).fetchall()
+        csd_prefix_rows: list[dict] = []
+        csd_pfx_norm = (reconcile_csd_prefix or "").strip().strip("/").lower()
+        for r in cross_pool_rows:
+            item = dict(r)
+            if item["size_bytes"] is not None:
+                sz = int(item["size_bytes"])
+                other_by_size_name[(sz, str(item["filename"]).lower())].append(item)
+                other_by_vid_size[(int(item["video_id"]), sz)].append(item)
+            if csd_pfx_norm and csd_root_id is not None and int(item["storage_root_id"]) == csd_root_id:
+                rel_low = str(item["relative_path"]).lower()
+                if rel_low.startswith(f"{csd_pfx_norm}/") or rel_low == csd_pfx_norm:
+                    csd_prefix_rows.append(item)
 
         # 載入 file_code_overrides 與番號對映
-        overrides: dict[str, str] = {
-            str(r["relative_path"]).lower(): str(r["override_code"])
-            for r in conn.execute(
-                "SELECT relative_path, override_code FROM file_code_overrides WHERE storage_root_id = ?",
-                (jcd_root_id,),
-            )
-        }
+        overrides: dict[str, str] = {}
+        if target_root_id is not None:
+            overrides = {
+                str(r["relative_path"]).lower(): str(r["override_code"])
+                for r in conn.execute(
+                    "SELECT relative_path, override_code FROM file_code_overrides WHERE storage_root_id = ?",
+                    (target_root_id,),
+                )
+            }
         code_to_vid: dict[str, int] = {
             str(r["canonical_code"]): int(r["video_id"])
             for r in conn.execute(
@@ -185,29 +245,36 @@ def run_scan(
         ):
             alias_to_vid.setdefault(str(r["ac"]), int(r["video_id"]))
 
-        # Phase A：遞迴走訪磁碟 A-Z 目錄
-        top_entries = sorted(os.listdir(avs_root))
+        # Phase A：遞迴走訪磁碟目錄（alpha_only 時僅掃描首字 A-Z 頂層目錄；否則掃描整個集群含根層檔案）
+        disk_entries: dict[str, tuple[Path, os.stat_result]] = {}
         selected_tops = []
+        top_entries = sorted(os.listdir(scan_root))
         for entry in top_entries:
-            full = avs_root / entry
+            full = scan_root / entry
+            if full.is_file():
+                if not alpha_only and not should_skip_file(entry):
+                    try:
+                        disk_entries[entry] = (full, full.stat())
+                    except OSError:
+                        report.errors += 1
+                continue
             if not full.is_dir():
                 continue
             if should_skip_dir(entry):
                 continue
-            if settings.scan_alpha_only and not is_alpha_top_dir(entry):
+            if alpha_only and not is_alpha_top_dir(entry):
                 continue
             selected_tops.append(entry)
         report.top_dirs = selected_tops
         logger.info(
-            f"開始掃描 {avs_root}（範圍：{len(selected_tops)} 個頂層目錄，dry_run={dry_run}）"
+            f"開始掃描 [{rc_upper}] {scan_root}（範圍：{len(selected_tops)} 個頂層目錄，alpha_only={alpha_only}，dry_run={dry_run}）"
         )
 
-        disk_entries: dict[str, tuple[Path, os.stat_result]] = {}
         for top in selected_tops:
-            top_path = avs_root / top
+            top_path = scan_root / top
             for dirpath, dirnames, filenames in os.walk(top_path):
                 dirnames[:] = sorted(d for d in dirnames if not should_skip_dir(d))
-                rel_dir = os.path.relpath(dirpath, avs_root).replace(os.sep, "/")
+                rel_dir = os.path.relpath(dirpath, scan_root).replace(os.sep, "/")
                 for fn in sorted(filenames):
                     if should_skip_file(fn):
                         continue
@@ -223,9 +290,9 @@ def run_scan(
         report.disk_files = len(disk_entries)
 
         # 未掛載安全保護（Safety Guard）
-        if report.disk_files == 0 and jcd_present_in_scope >= 10:
+        if report.disk_files == 0 and target_present_in_scope >= 10:
             logger.error(
-                f"觸發安全保護：磁碟回傳 0 檔，但 DB 預期 {jcd_present_in_scope} 筆 present 檔，中止執行！"
+                f"觸發安全保護：磁碟回傳 0 檔，但 DB 預期 {target_present_in_scope} 筆 present 檔，中止執行！"
             )
             report.safety_aborted = True
             report.errors += 1
@@ -237,11 +304,11 @@ def run_scan(
         new_by_dir: dict[str, list[tuple[str, Path, os.stat_result]]] = defaultdict(list)
         matched_db_rels: set[str] = set()
         consumed_move_file_ids: set[int] = set()
-        batch_id = f"scan_{started_at.replace(':', '').replace('-', '').replace(' ', '_')}"
+        batch_id = f"scan_{rc_upper.lower()}_{started_at.replace(':', '').replace('-', '').replace(' ', '_')}"
 
         # Phase A2：比對既有路徑
         for rel, (full, st) in disk_entries.items():
-            db_row = jcd_db.get(rel)
+            db_row = target_db.get(rel)
             if db_row is None:
                 parent_rel = str(PurePosixPath(rel).parent)
                 new_by_dir[parent_rel].append((rel, full, st))
@@ -258,7 +325,7 @@ def run_scan(
                     qhash = compute_quick_hash(full) if (backfill_hash and classify_asset_type(rel) == "video") else None
                     _, loc_id = writer.upsert_media_file_and_location(
                         video_id=int(db_row["video_id"]),
-                        storage_root_id=jcd_root_id,
+                        storage_root_id=target_root_id,
                         relative_path=rel,
                         size_bytes=st.st_size,
                         mtime_ns=st.st_mtime_ns,
@@ -310,7 +377,7 @@ def run_scan(
                     qhash = compute_quick_hash(full) if (backfill_hash and classify_asset_type(rel) == "video") else None
                     _, loc_id = writer.upsert_media_file_and_location(
                         video_id=int(db_row["video_id"]),
-                        storage_root_id=jcd_root_id,
+                        storage_root_id=target_root_id,
                         relative_path=rel,
                         size_bytes=st.st_size,
                         mtime_ns=st.st_mtime_ns,
@@ -325,7 +392,7 @@ def run_scan(
 
         # 建立目錄既有 sibling video_id 對映
         dir_existing_vid: dict[str, int] = {}
-        for rel, row in jcd_db.items():
+        for rel, row in target_db.items():
             if row["status"] == "present":
                 parent_rel = str(PurePosixPath(rel).parent)
                 dir_existing_vid.setdefault(parent_rel, int(row["video_id"]))
@@ -431,7 +498,7 @@ def run_scan(
                 move_cand = None
                 move_kind = None
                 ino_matches = [
-                    c for c in jcd_by_inode.get((to_sqlite_i64(st.st_dev), to_sqlite_i64(st.st_ino), st.st_size), [])
+                    c for c in target_by_inode.get((to_sqlite_i64(st.st_dev), to_sqlite_i64(st.st_ino), st.st_size), [])
                     if int(c["file_id"]) not in consumed_move_file_ids
                     and str(c["relative_path"]) not in disk_entries
                 ]
@@ -439,17 +506,17 @@ def run_scan(
                     move_cand = ino_matches[0]
                     move_kind = "same_pool"
 
-                # Tier 2：跨池搬移認領（CSD_VOL02 -> JCD_AVS，關鍵！）
-                if move_cand is None and csd_root_id is not None and atype == "video":
-                    csd_matches = [
-                        c for c in csd_by_size_name.get((st.st_size, fn_low), [])
+                # Tier 2：跨池搬移認領（CSD_VOL02 / JCD_AVS 等 -> target_root_id）
+                if move_cand is None and atype == "video":
+                    other_matches = [
+                        c for c in other_by_size_name.get((st.st_size, fn_low), [])
                         if int(c["file_id"]) not in consumed_move_file_ids
                     ]
-                    if len(csd_matches) == 1:
-                        move_cand = csd_matches[0]
+                    if len(other_matches) == 1:
+                        move_cand = other_matches[0]
                         move_kind = "cross_pool"
                     else:
-                        # Fallback：依 (resolved_video_id, size_bytes) 匹配 CSD_VOL02
+                        # Fallback：依 (resolved_video_id, size_bytes) 匹配其他儲存池
                         folder_code = _folder_code_candidate(parent_rel)
                         hint_vid = (
                             code_to_vid.get(folder_code or "")
@@ -457,7 +524,7 @@ def run_scan(
                         )
                         if hint_vid is not None:
                             vid_matches = [
-                                c for c in csd_by_vid_size.get((hint_vid, st.st_size), [])
+                                c for c in other_by_vid_size.get((hint_vid, st.st_size), [])
                                 if int(c["file_id"]) not in consumed_move_file_ids
                             ]
                             if len(vid_matches) == 1:
@@ -467,7 +534,7 @@ def run_scan(
                 # Tier 3：同池 missing/deleted 檔以 (size_bytes, filename) 復現搬移
                 if move_cand is None and atype == "video":
                     miss_matches = [
-                        c for c in jcd_missing_by_size_name.get((st.st_size, fn_low), [])
+                        c for c in target_missing_by_size_name.get((st.st_size, fn_low), [])
                         if int(c["file_id"]) not in consumed_move_file_ids
                         and str(c["relative_path"]) not in disk_entries
                     ]
@@ -478,7 +545,8 @@ def run_scan(
                 if move_cand is not None:
                     fid = int(move_cand["file_id"])
                     consumed_move_file_ids.add(fid)
-                    matched_db_rels.add(str(move_cand["relative_path"]))
+                    if int(move_cand["storage_root_id"]) == target_root_id:
+                        matched_db_rels.add(str(move_cand["relative_path"]))
                     dir_existing_vid.setdefault(parent_rel, int(move_cand["video_id"]))
                     if move_kind == "cross_pool":
                         report.moved_cross_pool += 1
@@ -488,7 +556,7 @@ def run_scan(
                         qhash = compute_quick_hash(full) if (backfill_hash and atype == "video") else None
                         new_loc = writer.record_file_move(
                             file_id=fid,
-                            new_root_id=jcd_root_id,
+                            new_root_id=target_root_id,
                             new_rel_path=rel,
                             action="detected_move",
                             size_bytes=st.st_size,
@@ -498,7 +566,7 @@ def run_scan(
                             quick_hash=qhash,
                             batch_id=batch_id,
                             evidence_source="nas_scanner",
-                            note=f"掃描偵測搬移 ({move_kind}): {move_cand['relative_path']} -> {rel}",
+                            note=f"掃描偵測搬移 ({move_kind}): [{move_cand.get('root_code', rc_upper)}] {move_cand['relative_path']} -> [{rc_upper}] {rel}",
                             ts=started_at,
                         )
                         touched_vids.add(int(move_cand["video_id"]))
@@ -515,7 +583,7 @@ def run_scan(
                     qhash = compute_quick_hash(full) if (backfill_hash and atype == "video") else None
                     _, loc_id = writer.upsert_media_file_and_location(
                         video_id=vid,
-                        storage_root_id=jcd_root_id,
+                        storage_root_id=target_root_id,
                         relative_path=rel,
                         size_bytes=st.st_size,
                         mtime_ns=st.st_mtime_ns,
@@ -526,22 +594,23 @@ def run_scan(
                         evidence_source="nas_scanner",
                         ts=started_at,
                     )
-                    writer.ensure_physical_location(
-                        video_id=vid,
-                        file_id=None,
-                        location_type="folder",
-                        asset_type=None,
-                        storage_root_id=jcd_root_id,
-                        relative_path=parent_rel,
-                        location_state="active",
-                        evidence_source="nas_scanner",
-                        ts=started_at,
-                    )
+                    if parent_rel and parent_rel != ".":
+                        writer.ensure_physical_location(
+                            video_id=vid,
+                            file_id=None,
+                            location_type="folder",
+                            asset_type=None,
+                            storage_root_id=target_root_id,
+                            relative_path=parent_rel,
+                            location_state="active",
+                            evidence_source="nas_scanner",
+                            ts=started_at,
+                        )
                     touched_vids.add(vid)
                     touched_locs.add(loc_id)
 
-        # Phase C：處理磁碟已消失的 JCD_AVS 舊紀錄（Append-Only 留痕）
-        for rel, row in jcd_db.items():
+        # Phase C：處理磁碟已消失的舊紀錄（Append-Only 留痕）
+        for rel, row in target_db.items():
             if row["status"] != "present":
                 continue
             if rel in matched_db_rels:
@@ -564,6 +633,31 @@ def run_scan(
                 if row.get("current_location_id"):
                     touched_locs.add(int(row["current_location_id"]))
 
+        # Phase C2：獨立集群對帳 CSD_VOL02 前綴殘留檔（若實體亦已不存在則標記 missing，絕不硬刪）
+        if csd_prefix_rows:
+            for row in csd_prefix_rows:
+                fid = int(row["file_id"])
+                if fid in consumed_move_file_ids:
+                    continue
+                old_abs = Path(str(row["root_linux_path"])) / str(row["relative_path"])
+                if old_abs.exists():
+                    continue
+                atype = str(row["asset_type"])
+                report.marked_missing += 1
+                report.deleted_by_type[atype] = report.deleted_by_type.get(atype, 0) + 1
+                if not dry_run and writer is not None:
+                    writer.record_file_deleted(
+                        file_id=fid,
+                        state="missing",
+                        action="delete",
+                        batch_id=batch_id,
+                        note=f"獨立集群 {rc_upper} 搬移對帳：舊池與新池皆未見此檔（保留歷史位置）",
+                        ts=started_at,
+                    )
+                    touched_vids.add(int(row["video_id"]))
+                    if row.get("current_location_id"):
+                        touched_locs.add(int(row["current_location_id"]))
+
         if not dry_run and writer is not None:
             for vid in touched_vids:
                 sync_video_fts(conn, vid)
@@ -571,7 +665,7 @@ def run_scan(
                 sync_location_fts(conn, lid)
             writer.record_ingestion_run(
                 runner_type="nas_scan",
-                target=str(avs_root),
+                target=f"{rc_upper}:{scan_root}",
                 started_at=started_at,
                 status="completed",
                 items_scanned=report.disk_files,
@@ -580,11 +674,13 @@ def run_scan(
                 items_moved=report.moved_same_pool + report.moved_cross_pool,
                 error_count=report.errors,
                 summary={
+                    "root_code": rc_upper,
                     "dry_run": False,
                     "added_videos": report.added_videos,
                     "added_by_type": report.added_by_type,
                     "deleted_by_type": report.deleted_by_type,
                     "marked_deleted": report.marked_deleted,
+                    "marked_missing": report.marked_missing,
                     "moved_same_pool": report.moved_same_pool,
                     "moved_cross_pool": report.moved_cross_pool,
                 },
@@ -597,14 +693,14 @@ def run_scan(
     add_desc = ", ".join(f"{k}={v}" for k, v in sorted(report.added_by_type.items())) or "無"
     del_desc = ", ".join(f"{k}={v}" for k, v in sorted(report.deleted_by_type.items())) or "無"
     logger.summary(
-        f"AVS A-Z 掃描完成 [{tag}]",
+        f"[{rc_upper}] 掃描完成 [{tag}]",
         [
             f"掃描根目錄：{report.avs_root}（頂層 {len(report.top_dirs)} 目錄，A-Z 限定={report.alpha_only}）",
             f"磁碟檔案總數：{report.disk_files}",
             f"未變動：{report.unchanged}（指紋/inode 回填：{report.hash_backfilled}）｜原地更新：{report.updated_in_place}｜復原：{report.restored}",
-            f"搬移認領：同池 {report.moved_same_pool} 筆｜跨池 (含 CSD_VOL02→AVS) {report.moved_cross_pool} 筆",
+            f"搬移認領：同池 {report.moved_same_pool} 筆｜跨池 → {rc_upper} {report.moved_cross_pool} 筆",
             f"新增檔案：{report.added_files} 筆（{add_desc}）｜新建作品：{report.added_videos}（待識別：{report.unidentified_created}）",
-            f"磁碟消失標記 deleted：{report.marked_deleted} 筆（{del_desc}，歷史位置已永久保留）",
+            f"磁碟消失標記 deleted：{report.marked_deleted} 筆｜舊池對帳標記 missing：{report.marked_missing} 筆（{del_desc}，歷史位置已永久保留）",
             f"錯誤數：{report.errors}",
         ],
     )
