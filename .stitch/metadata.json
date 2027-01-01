@@ -1,0 +1,65 @@
+{
+  "appName": "小姐姐狂想曲 (Miss Rhapsody Archive)",
+  "Last Sync Time": "2027-01-01T12:24:00+08:00",
+  "activeDefaultStyle": "healing",
+  "projects": {
+    "healing": {
+      "projectId": "15755706507048701916",
+      "resourceName": "projects/15755706507048701916",
+      "title": "小姐姐狂想曲 - 風格一：極簡溫潤治癒美學",
+      "designMdPath": ".stitch/DESIGN-style1-healing.md",
+      "deviceType": "DESKTOP_AND_MOBILE",
+      "screens": {
+        "style1-desktop-light": {
+          "screenId": "10412dbbdf2640729bf02a1cec677e6c",
+          "label": "極簡溫潤治癒美學 — 晨霧奶白桌面居中版",
+          "sourceScreen": "projects/15755706507048701916/screens/10412dbbdf2640729bf02a1cec677e6c",
+          "deviceType": "DESKTOP",
+          "dimensions": { "width": 2560, "height": 3302 },
+          "localHtml": ".stitch/designs/style1-desktop-light.html",
+          "localScreenshot": ".stitch/designs/style1-desktop-light.png",
+          "designSystemAsset": "assets/123da89edbdf468babff75cc41ff4e4d"
+        },
+        "style1-mobile-dark": {
+          "screenId": "f94e591d72f9406797027549818c0283",
+          "label": "極簡溫潤治癒美學 — 深夜助眠深藍黑行動/摺疊封面版",
+          "sourceScreen": "projects/15755706507048701916/screens/f94e591d72f9406797027549818c0283",
+          "deviceType": "MOBILE",
+          "dimensions": { "width": 1110, "height": 1792 },
+          "localHtml": ".stitch/designs/style1-mobile-dark.html",
+          "localScreenshot": ".stitch/designs/style1-mobile-dark.png",
+          "designSystemAsset": "assets/27cc12cd62e04cdab88a6adcc796b05c"
+        }
+      }
+    },
+    "velvet": {
+      "projectId": "6710354871882922948",
+      "resourceName": "projects/6710354871882922948",
+      "title": "小姐姐狂想曲 - 風格二：絲絨映畫典藏誌",
+      "designMdPath": ".stitch/DESIGN-style2-velvet.md",
+      "deviceType": "DESKTOP_AND_TABLET",
+      "screens": {
+        "style2-desktop-dark": {
+          "screenId": "866a07c4965d4ff5840c7fb63eed1713",
+          "label": "絲絨映畫典藏誌 — 天鵝絨黑曜桌面居中版",
+          "sourceScreen": "projects/6710354871882922948/screens/866a07c4965d4ff5840c7fb63eed1713",
+          "deviceType": "DESKTOP",
+          "dimensions": { "width": 2560, "height": 2084 },
+          "localHtml": ".stitch/designs/style2-desktop-dark.html",
+          "localScreenshot": ".stitch/designs/style2-desktop-dark.png",
+          "designSystemAsset": "assets/9b314e06dea644bb86739cee5e8fa143"
+        },
+        "style2-tablet-light": {
+          "screenId": "f1276f1dfdc6494fa91bae018e37fa86",
+          "label": "絲絨映畫典藏誌 — 典藏象牙紙平板/Pixel Fold 11 展開雙欄版",
+          "sourceScreen": "projects/6710354871882922948/screens/f1276f1dfdc6494fa91bae018e37fa86",
+          "deviceType": "TABLET",
+          "dimensions": { "width": 2560, "height": 2048 },
+          "localHtml": ".stitch/designs/style2-tablet-light.html",
+          "localScreenshot": ".stitch/designs/style2-tablet-light.png",
+          "designSystemAsset": "assets/5a650befa29e4982b6eaa626dc728e1a"
+        }
+      }
+    }
+  }
+}

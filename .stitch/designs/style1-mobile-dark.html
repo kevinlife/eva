@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="zh-Hant"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>小姐姐狂想曲 · NAS 私人影庫檢索</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;family=Noto+Sans+TC:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "secondary-fixed-dim": "#6ddab7",
+            "tertiary-fixed": "#ffdead",
+            "surface-variant": "#31353f",
+            "surface-tint": "#9fcaff",
+            "on-secondary-container": "#003024",
+            "on-tertiary-container": "#5e4000",
+            "on-secondary-fixed-variant": "#00513e",
+            "outline-variant": "#414750",
+            "on-primary-fixed": "#001d36",
+            "surface-bright": "#353943",
+            "on-surface-variant": "#c1c7d2",
+            "tertiary-fixed-dim": "#f0bf70",
+            "surface-container-low": "#181b25",
+            "surface-container-highest": "#31353f",
+            "on-secondary": "#00382a",
+            "surface-container": "#1c2029",
+            "secondary-fixed": "#8af6d2",
+            "on-tertiary": "#432c00",
+            "inverse-primary": "#0b61a2",
+            "surface-container-lowest": "#0a0e17",
+            "background": "#0f131c",
+            "primary-fixed-dim": "#9fcaff",
+            "on-primary": "#003259",
+            "primary": "#b0d2ff",
+            "error-container": "#93000a",
+            "surface-container-high": "#262a34",
+            "error": "#ffb4ab",
+            "on-secondary-fixed": "#002117",
+            "on-error-container": "#ffdad6",
+            "on-primary-fixed-variant": "#00497d",
+            "secondary-container": "#2ea282",
+            "inverse-surface": "#dfe2ef",
+            "secondary": "#6ddab7",
+            "tertiary": "#f9c777",
+            "on-error": "#690005",
+            "outline": "#8b919b",
+            "inverse-on-surface": "#2c303a",
+            "on-primary-container": "#00487c",
+            "primary-container": "#79b8ff",
+            "tertiary-container": "#dbac5f",
+            "on-background": "#dfe2ef",
+            "on-surface": "#dfe2ef",
+            "primary-fixed": "#d1e4ff",
+            "surface-dim": "#0f131c",
+            "on-tertiary-fixed-variant": "#604100",
+            "surface": "#0f131c",
+            "on-tertiary-fixed": "#281900"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-xl": "2rem",
+            "margin": "1.25rem",
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-sm": "0.5rem",
+            "gutter": "0.75rem",
+            "space-md": "1rem"
+          },
+          "fontFamily": {
+            "mono-md": ["JetBrains Mono"],
+            "label-lg": ["Plus Jakarta Sans", "Noto Sans TC"],
+            "headline-lg": ["Plus Jakarta Sans", "Noto Sans TC"],
+            "body-sm": ["Plus Jakarta Sans", "Noto Sans TC"],
+            "body-md": ["Plus Jakarta Sans", "Noto Sans TC"],
+            "headline-sm": ["Plus Jakarta Sans", "Noto Sans TC"],
+            "headline-md": ["Plus Jakarta Sans", "Noto Sans TC"],
+            "title-md": ["Plus Jakarta Sans", "Noto Sans TC"],
+            "label-md": ["Plus Jakarta Sans", "Noto Sans TC"],
+            "body-lg": ["Plus Jakarta Sans", "Noto Sans TC"],
+            "mono-sm": ["JetBrains Mono"],
+            "title-lg": ["Plus Jakarta Sans", "Noto Sans TC"],
+            "headline-lg-mobile": ["Plus Jakarta Sans", "Noto Sans TC"]
+          },
+          "fontSize": {
+            "mono-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "500" }],
+            "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-sm": ["20px", { "lineHeight": "28px", "fontWeight": "600" }],
+            "headline-md": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "fontWeight": "500" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "mono-sm": ["11px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "400" }],
+            "title-lg": ["18px", { "lineHeight": "26px", "fontWeight": "600" }],
+            "headline-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    /* Micro-neumorphic & inner rim light utilities */
+    .rim-card {
+      border-radius: 28px;
+      box-shadow:
+        inset 0 1px 0 0 rgba(238, 241, 247, 0.06),
+        0 10px 28px -8px rgba(4, 6, 12, 0.65);
+    }
+    .neu-btn {
+      box-shadow:
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
+        0 4px 12px rgba(4, 6, 12, 0.55);
+      transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.2s ease;
+    }
+    .neu-btn:active {
+      transform: scale(0.95);
+      box-shadow:
+        inset 0 2px 5px rgba(4, 6, 12, 0.75),
+        0 1px 2px rgba(255, 255, 255, 0.04);
+    }
+    .neu-input {
+      border-radius: 28px;
+      box-shadow:
+        inset 0 2px 6px rgba(4, 6, 12, 0.65),
+        inset 0 1px 0 rgba(238, 241, 247, 0.04);
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    @keyframes breatheOrb {
+      0%, 100% {
+        transform: translate(-50%, -10%) scale(1);
+        opacity: 0.42;
+      }
+      50% {
+        transform: translate(-50%, -6%) scale(1.08);
+        opacity: 0.62;
+      }
+    }
+    .ambient-orb {
+      animation: breatheOrb 9s ease-in-out infinite;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface min-h-screen antialiased selection:bg-primary-container/25 selection:text-primary relative overflow-x-hidden pb-28">
+<!-- Ambient Breathing Orb behind Top Header -->
+<div class="pointer-events-none fixed top-0 left-1/2 w-[360px] h-[200px] rounded-full blur-3xl ambient-orb z-0 bg-gradient-to-br from-primary-container/25 via-secondary/15 to-transparent"></div>
+<!-- TopAppBar -->
+<header class="sticky top-0 z-40 bg-surface/80 backdrop-blur-xl">
+<div class="flex justify-between items-center w-full px-margin py-space-sm max-w-2xl mx-auto">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary dark:text-primary" data-icon="movie">movie</span>
+<h1 class="text-title-lg font-title-lg text-on-surface dark:text-on-surface font-bold tracking-tight">小姐姐狂想曲</h1>
+</div>
+<div class="flex items-center gap-space-sm">
+<button aria-label="切換深淺模式" class="neu-btn w-10 h-10 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface active:scale-95 transition-all duration-200" id="themeToggleBtn" type="button">
+<span class="material-symbols-outlined text-[20px]">dark_mode</span>
+</button>
+<button aria-label="快速掃描 NAS" class="neu-btn w-10 h-10 rounded-full bg-surface-container flex items-center justify-center text-primary hover:bg-surface-container-high active:scale-95 transition-all duration-200" id="nasScanBtn" type="button">
+<span class="material-symbols-outlined text-[20px]" data-icon="radar">radar</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Main Content -->
+<main class="relative z-10 max-w-2xl mx-auto px-margin pt-space-sm space-y-space-md">
+<!-- Tactile Search Input -->
+<section aria-label="搜尋與篩選">
+<div class="relative flex items-center">
+<span class="material-symbols-outlined absolute left-4 text-on-surface-variant pointer-events-none text-[20px]">search</span>
+<input class="neu-input w-full bg-surface-container-low text-on-surface placeholder:text-outline font-body-md text-body-md pl-11 pr-4 py-3.5 border-0 focus:ring-2 focus:ring-primary-container/60 focus:outline-none transition-all" id="searchInput" placeholder="搜尋番號、演員、片名或貼上路徑…" type="search"/>
+</div>
+<!-- Scrollable Filter Pills -->
+<div class="flex items-center gap-space-sm overflow-x-auto no-scrollbar pt-space-md pb-1" id="filterPills">
+<button class="filter-pill shrink-0 rounded-full px-4 py-1.5 font-label-md text-label-md bg-primary-container/15 text-primary border border-primary-container/40 transition-all active:scale-95" data-filter="all" type="button">全部</button>
+<button class="filter-pill shrink-0 rounded-full px-4 py-1.5 font-label-md text-label-md bg-surface-container-low text-on-surface-variant border border-outline-variant/25 hover:bg-surface-container-high transition-all active:scale-95" data-filter="nas" type="button">NAS 在庫</button>
+<button class="filter-pill shrink-0 rounded-full px-4 py-1.5 font-label-md text-label-md bg-surface-container-low text-on-surface-variant border border-outline-variant/25 hover:bg-surface-container-high transition-all active:scale-95" data-filter="sub" type="button">中字 _C</button>
+<button class="filter-pill shrink-0 rounded-full px-4 py-1.5 font-label-md text-label-md bg-surface-container-low text-on-surface-variant border border-outline-variant/25 hover:bg-surface-container-high transition-all active:scale-95" data-filter="ltx" type="button">清晰無碼 _LTX</button>
+<button class="filter-pill shrink-0 rounded-full px-4 py-1.5 font-label-md text-label-md bg-surface-container-low text-on-surface-variant border border-outline-variant/25 hover:bg-surface-container-high transition-all active:scale-95" data-filter="4k" type="button">4K</button>
+<button class="filter-pill shrink-0 rounded-full px-4 py-1.5 font-label-md text-label-md bg-surface-container-low text-on-surface-variant border border-outline-variant/25 hover:bg-surface-container-high transition-all active:scale-95" data-filter="magnet" type="button">僅磁力</button>
+</div>
+</section>
+<!-- Compact Metric Summary Strip -->
+<section aria-label="影庫統計" class="rim-card bg-surface-container-low/90 px-space-md py-3 flex items-center justify-between">
+<div class="flex items-center gap-2 text-on-surface-variant font-body-sm text-body-sm">
+<span class="w-2 h-2 rounded-full bg-secondary inline-block"></span>
+<span>
+<span class="font-mono-md text-mono-md text-on-surface tabular-nums">15,354</span> 作品 ·
+          <span class="font-mono-md text-mono-md text-secondary tabular-nums">16,184</span> 庫存 ·
+          <span class="font-mono-md text-mono-md text-tertiary tabular-nums">3,894</span> 磁力
+        </span>
+</div>
+<span class="font-mono-sm text-mono-sm text-outline">NAS 連線中</span>
+</section>
+<!-- Vertical Tactile Media Cards -->
+<section aria-label="影庫檢索結果" class="space-y-space-md">
+<!-- Card 1: SNOS-535 -->
+<article class="rim-card bg-surface-container-low/95 p-space-md space-y-3.5 transition-colors hover:bg-surface-container">
+<div class="flex gap-space-md">
+<div class="w-24 h-32 shrink-0 rounded-2xl overflow-hidden bg-surface-container-high relative">
+<img class="w-full h-full object-cover" data-alt="A serene late-night cinematic portrait in a softly lit modern apartment, featuring warm ambient bedside lamp glow against deep midnight navy shadows. The composition evokes calm, unhurried intimacy with soft focus bokeh, muted twilight blue and gentle ivory highlights, matching a sleep-friendly dark-mode minimalist aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDeheeSpDUkepcdGEEwPqeRp8CpwMi3lV_n02P2i-cyXit99DNLucNU7lEOxv3XyX8XfQdKk6ScE3v9OdT5j7bd1buNygM0OAdQQR8r00uUD6CqB0EDqKAwclLIVwpKK_zlRQ7QdqPTk4IZ9QxBuj6tIKMAUccivsQ9Pbm3ICpsg9DUlU4fQaJZGJOtNppIbibxY9pFg7GOKqOBArqHvqztHtuyt895r2SPBE3zrPqjfCzccOeel4KYkIYaAoPsHEw"/>
+</div>
+<div class="flex-1 min-w-0 flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between gap-2 flex-wrap">
+<span class="font-mono-md text-mono-md text-primary tracking-wide">SNOS-535</span>
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="rounded-full px-2.5 py-0.5 font-label-md text-label-md bg-secondary/15 text-secondary">NAS 在庫</span>
+<span class="rounded-full px-2.5 py-0.5 font-label-md text-label-md bg-error/15 text-error">_LTX</span>
+<span class="rounded-full px-2.5 py-0.5 font-label-md text-label-md bg-surface-container-high text-on-surface-variant">中字 _C</span>
+</div>
+</div>
+<h2 class="font-title-md text-title-md text-on-surface mt-2 line-clamp-2">清晨微光下的靜謐午後 · 專屬典藏版</h2>
+</div>
+<div class="flex items-center justify-between pt-2">
+<div class="flex items-center gap-2 min-w-0">
+<span class="rounded-full px-2.5 py-0.5 bg-surface-container-high text-on-surface-variant font-label-md text-label-md truncate">三上悠亞</span>
+<span class="font-mono-sm text-mono-sm text-outline tabular-nums">10.45 GB</span>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<button aria-label="複製 NAS 路徑" class="neu-btn w-9 h-9 rounded-full bg-surface-container-high flex items-center justify-center text-on-surface-variant hover:text-primary" onclick="copyAction('已複製路徑：/volume1/Media/SNOS-535_LTX_C.mp4')" type="button">
+<span class="material-symbols-outlined text-[18px]">content_copy</span>
+</button>
+<button aria-label="複製最佳磁力" class="neu-btn w-9 h-9 rounded-full bg-surface-container-high flex items-center justify-center text-tertiary hover:text-tertiary-fixed" onclick="copyAction('已複製最佳磁力連結 (SNOS-535)')" type="button">
+<span class="material-symbols-outlined text-[18px]">bolt</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</article>
+<!-- Card 2: DOCM-007 -->
+<article class="rim-card bg-surface-container-low/95 p-space-md space-y-3.5 transition-colors hover:bg-surface-container">
+<div class="flex gap-space-md">
+<div class="w-24 h-32 shrink-0 rounded-2xl overflow-hidden bg-surface-container-high relative">
+<img class="w-full h-full object-cover" data-alt="An atmospheric midnight studio scene bathed in bioluminescent periwinkle-blue and soft moonlit teal reflections on glass. Minimalist dark-mode aesthetic with gentle rim lighting, deep slate shadows, and subtle film grain texture creating a calm, high-clarity 4K cinema archive mood." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCTEbwHtKhpQ5uKb49AeoebI5Jd9aNbfc3i22UB6RxlRn7kxSFcT24gxGCd-Gvui8KN6lV-YiOg_DbGWFexogviDJYR0Lk12n043tg7DB0-ZGg-EcngiYFsPHovfgeLXr8YYHWoiv25joS1newUaSJowsuh9EbFf1RIt1zuf1L6dO48tS87MXD2P59cOjs6evQEGjTTjRq4EUs9vKS1vHuypOZNzu6z4HZzMwVchuMSaEeOp6n4XDDp2hA7oUz59ew"/>
+</div>
+<div class="flex-1 min-w-0 flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between gap-2 flex-wrap">
+<span class="font-mono-md text-mono-md text-primary tracking-wide">DOCM-007</span>
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="rounded-full px-2.5 py-0.5 font-label-md text-label-md bg-secondary/15 text-secondary">NAS 在庫</span>
+<span class="rounded-full px-2.5 py-0.5 font-label-md text-label-md bg-primary-container/15 text-primary">4K</span>
+<span class="rounded-full px-2.5 py-0.5 font-label-md text-label-md bg-surface-container-high text-on-surface-variant">中字 _C</span>
+</div>
+</div>
+<h2 class="font-title-md text-title-md text-on-surface mt-2 line-clamp-2">夜色微醺的私密訪談 · 4K 修復無損音軌</h2>
+</div>
+<div class="flex items-center justify-between pt-2">
+<div class="flex items-center gap-2 min-w-0">
+<span class="rounded-full px-2.5 py-0.5 bg-surface-container-high text-on-surface-variant font-label-md text-label-md truncate">橋本有菜</span>
+<span class="font-mono-sm text-mono-sm text-outline tabular-nums">14.20 GB</span>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<button aria-label="複製 NAS 路徑" class="neu-btn w-9 h-9 rounded-full bg-surface-container-high flex items-center justify-center text-on-surface-variant hover:text-primary" onclick="copyAction('已複製路徑：/volume1/Media/DOCM-007_4K_C.mkv')" type="button">
+<span class="material-symbols-outlined text-[18px]">content_copy</span>
+</button>
+<button aria-label="複製最佳磁力" class="neu-btn w-9 h-9 rounded-full bg-surface-container-high flex items-center justify-center text-tertiary hover:text-tertiary-fixed" onclick="copyAction('已複製最佳磁力連結 (DOCM-007)')" type="button">
+<span class="material-symbols-outlined text-[18px]">bolt</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</article>
+<!-- Card 3: ABP-003 -->
+<article class="rim-card bg-surface-container-low/95 p-space-md space-y-3.5 transition-colors hover:bg-surface-container">
+<div class="flex gap-space-md">
+<div class="w-24 h-32 shrink-0 rounded-2xl overflow-hidden bg-surface-container-high relative">
+<img class="w-full h-full object-cover" data-alt="A quiet rainy evening window view overlooking distant city lights rendered in soft twilight navy, warm candlelight amber bokeh, and muted starlight gray tones. The mood is tranquil and contemplative, designed to harmonize with a dark-mode personal media archive interface." src="https://lh3.googleusercontent.com/aida-public/AB6AXuB7HarZJ5mypu6zR1zLg4gi8gFAGJinBQ9yB4cE9ITebEPA2DZZZqUTzyPr-UDO0iLxPqNNUAk6Ax9s-67JgkcL9y8HNURwueB0lCcV6iv-SaNQsExeE7a5x-B8J5-77NJMKrEbhrv_dNKxeWFIpnWFC4apxLfGuJRg-NU8EfNoFA_DOTmZI9ZATOwumpYT7ghOHAvrN0hQqWyX4mQRWbh8pkcwoiGcXxIscsqUuEd_YnJBFL2Bx--R9XZ2x7-mTFg"/>
+</div>
+<div class="flex-1 min-w-0 flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between gap-2 flex-wrap">
+<span class="font-mono-md text-mono-md text-primary tracking-wide">ABP-003</span>
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="rounded-full px-2.5 py-0.5 font-label-md text-label-md bg-tertiary/15 text-tertiary">僅磁力</span>
+<span class="rounded-full px-2.5 py-0.5 font-label-md text-label-md bg-error/15 text-error">_LTX</span>
+</div>
+</div>
+<h2 class="font-title-md text-title-md text-on-surface mt-2 line-clamp-2">雨夜裡的溫柔低語 · 導演剪輯版</h2>
+</div>
+<div class="flex items-center justify-between pt-2">
+<div class="flex items-center gap-2 min-w-0">
+<span class="rounded-full px-2.5 py-0.5 bg-surface-container-high text-on-surface-variant font-label-md text-label-md truncate">桃乃木香奈</span>
+<span class="font-mono-sm text-mono-sm text-outline tabular-nums">8.70 GB</span>
+</div>
+<div class="flex items-center gap-2 shrink-0">
+<button aria-label="複製 NAS 路徑" class="neu-btn w-9 h-9 rounded-full bg-surface-container-high/50 flex items-center justify-center text-outline" onclick="copyAction('尚無本地路徑，請先使用磁力下載')" type="button">
+<span class="material-symbols-outlined text-[18px]">content_copy</span>
+</button>
+<button aria-label="複製最佳磁力" class="neu-btn w-9 h-9 rounded-full bg-surface-container-high flex items-center justify-center text-tertiary hover:text-tertiary-fixed" onclick="copyAction('已複製最佳磁力連結 (ABP-003)')" type="button">
+<span class="material-symbols-outlined text-[18px]">bolt</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</article>
+</section>
+</main>
+<!-- Toast Notification -->
+<div class="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 translate-y-2" id="toast">
+<div class="rim-card bg-surface-container-high/95 backdrop-blur-xl px-4 py-2 text-on-surface font-label-md text-label-md flex items-center gap-2 shadow-xl">
+<span class="material-symbols-outlined text-secondary text-[18px]">check_circle</span>
+<span id="toastText">已複製</span>
+</div>
+</div>
+<!-- Floating Organic Bottom Navigation Dock -->
+<nav aria-label="主導覽列" class="fixed bottom-0 left-0 right-0 z-50 flex justify-around items-center px-space-sm py-space-sm rounded-full mx-margin mb-space-md bg-surface-container-low/90 dark:bg-surface-container-low/90 backdrop-blur-xl shadow-lg dark:shadow-lg max-w-2xl md:mx-auto">
+<a class="flex flex-col items-center justify-center bg-primary-container/15 dark:bg-primary-container/15 text-primary dark:text-primary rounded-full px-space-md py-space-xs active:scale-95 transition-all duration-200" href="#search">
+<span class="material-symbols-outlined text-[22px]" data-icon="search">search</span>
+<span class="text-label-md font-label-md mt-0.5">檢索</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant px-space-md py-space-xs hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface rounded-full active:scale-95 transition-all duration-200" href="#reverse-path">
+<span class="material-symbols-outlined text-[22px]" data-icon="folder_open">folder_open</span>
+<span class="text-label-md font-label-md mt-0.5">路徑反查</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant px-space-md py-space-xs hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface rounded-full active:scale-95 transition-all duration-200" href="#normalize">
+<span class="material-symbols-outlined text-[22px]" data-icon="transform">transform</span>
+<span class="text-label-md font-label-md mt-0.5">轉正</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-surface-variant px-space-md py-space-xs hover:bg-surface-container-high dark:hover:bg-surface-container-high hover:text-on-surface dark:hover:text-on-surface rounded-full active:scale-95 transition-all duration-200" href="#settings">
+<span class="material-symbols-outlined text-[22px]" data-icon="settings">settings</span>
+<span class="text-label-md font-label-md mt-0.5">系統</span>
+</a>
+</nav>
+<script>
+    // Filter pill toggle
+    const pills = document.querySelectorAll('.filter-pill');
+    pills.forEach(pill => {
+      pill.addEventListener('click', () => {
+        pills.forEach(p => {
+          p.classList.remove('bg-primary-container/15', 'text-primary', 'border-primary-container/40');
+          p.classList.add('bg-surface-container-low', 'text-on-surface-variant', 'border-outline-variant/25');
+        });
+        pill.classList.remove('bg-surface-container-low', 'text-on-surface-variant', 'border-outline-variant/25');
+        pill.classList.add('bg-primary-container/15', 'text-primary', 'border-primary-container/40');
+      });
+    });
+
+    // Toast feedback
+    let toastTimer;
+    function copyAction(message) {
+      const toast = document.getElementById('toast');
+      const toastText = document.getElementById('toastText');
+      toastText.textContent = message;
+      toast.classList.remove('opacity-0', 'translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-2');
+      }, 2200);
+    }
+
+    // NAS Scan button feedback
+    document.getElementById('nasScanBtn').addEventListener('click', () => {
+      copyAction('已觸發 NAS 增量掃描，正在比對最新庫存…');
+    });
+
+    // Theme toggle feedback
+    document.getElementById('themeToggleBtn').addEventListener('click', () => {
+      copyAction('夜間護眼模式已鎖定，守護深夜瀏覽體驗');
+    });
+  </script>
+</body></html>

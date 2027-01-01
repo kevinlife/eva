@@ -1,0 +1,126 @@
+{
+  "project": "小姐姐狂想曲 (Miss Rhapsody Archive)",
+  "extractedFrom": [
+    "projects/15755706507048701916/screens/10412dbbdf2640729bf02a1cec677e6c",
+    "projects/15755706507048701916/screens/f94e591d72f9406797027549818c0283",
+    "projects/6710354871882922948/screens/866a07c4965d4ff5840c7fb63eed1713",
+    "projects/6710354871882922948/screens/f1276f1dfdc6494fa91bae018e37fa86"
+  ],
+  "styles": {
+    "healing": {
+      "name": "極簡溫潤治癒美學 (Serene Tactile Sanctuary)",
+      "colors": {
+        "light": {
+          "canvas": "#F6F4EF",
+          "surface": "#FCFBF8",
+          "surfaceSubtle": "#EFECE4",
+          "border": "#E5DFD3",
+          "inkPrimary": "#23262F",
+          "inkSecondary": "#6B707D",
+          "primary": "#C4745A",
+          "primaryDeep": "#8E4932",
+          "stock": "#4A8B7C",
+          "stockBg": "#E4F3EE",
+          "magnet": "#C28B3E",
+          "magnetBg": "#FBF1DF",
+          "ltx": "#7B789A",
+          "ltxBg": "#EFEDF7"
+        },
+        "dark": {
+          "canvas": "#0D111A",
+          "surface": "#151B28",
+          "surfaceSubtle": "#1C2436",
+          "border": "#283247",
+          "inkPrimary": "#EEF1F7",
+          "inkSecondary": "#8D97AB",
+          "primary": "#79B8FF",
+          "primaryDeep": "#4C94E8",
+          "stock": "#5CC9A7",
+          "stockBg": "#132E2A",
+          "magnet": "#E5B567",
+          "magnetBg": "#2E2516",
+          "ltx": "#C692E8",
+          "ltxBg": "#281D36"
+        }
+      },
+      "typography": {
+        "display": ["Plus Jakarta Sans", "Noto Sans TC", "sans-serif"],
+        "body": ["Plus Jakarta Sans", "Noto Sans TC", "sans-serif"],
+        "mono": ["JetBrains Mono", "monospace"]
+      },
+      "radius": {
+        "card": "28px",
+        "media": "20px",
+        "input": "28px",
+        "pill": "9999px"
+      },
+      "effects": {
+        "breathingOrb": "breathe 8s ease-in-out infinite",
+        "tactileCardLight": "0 10px 30px -10px rgba(35, 38, 47, 0.06), inset 1px 1px 0px rgba(255, 255, 255, 0.75)",
+        "tactileCardDark": "0 10px 28px -8px rgba(4, 6, 12, 0.65), inset 0 1px 0 rgba(238, 241, 247, 0.07)",
+        "tactileBtnLight": "0 4px 12px -2px rgba(35, 38, 47, 0.08), inset 1px 1px 0px rgba(255, 255, 255, 0.65)",
+        "tactileBtnDark": "0 4px 12px rgba(4, 6, 12, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08)"
+      },
+      "spacing": {
+        "containerMax": "1280px",
+        "headerHeight": "68px"
+      }
+    },
+    "velvet": {
+      "name": "絲絨映畫典藏誌 (Velvet Cinema Atelier)",
+      "colors": {
+        "light": {
+          "canvas": "#FAF6F0",
+          "surface": "#FFFFFF",
+          "surfaceSubtle": "#F2ECE2",
+          "border": "#E4DCD0",
+          "inkPrimary": "#18161B",
+          "inkSecondary": "#66606C",
+          "primary": "#C43C48",
+          "primaryDeep": "#9E2A35",
+          "stock": "#177A65",
+          "stockBg": "#E6F4F0",
+          "magnet": "#A67C37",
+          "magnetBg": "#FBF3E4",
+          "ltx": "#A67C37",
+          "ltxBg": "#F7EEDB"
+        },
+        "dark": {
+          "canvas": "#100E12",
+          "surface": "#18151C",
+          "surfaceSubtle": "#211D27",
+          "border": "#2E2836",
+          "inkPrimary": "#F4EFE6",
+          "inkSecondary": "#9D95A5",
+          "primary": "#D94E5A",
+          "primaryDeep": "#B83A45",
+          "stock": "#2BA88A",
+          "stockBg": "#122B26",
+          "magnet": "#CFA968",
+          "magnetBg": "#2B2418",
+          "ltx": "#CFA968",
+          "ltxBg": "#292116"
+        }
+      },
+      "typography": {
+        "display": ["Playfair Display", "Noto Serif TC", "serif"],
+        "body": ["Inter", "Noto Sans TC", "sans-serif"],
+        "mono": ["JetBrains Mono", "monospace"]
+      },
+      "radius": {
+        "card": "14px",
+        "media": "10px",
+        "input": "10px",
+        "pill": "8px"
+      },
+      "effects": {
+        "hoverGlowDark": "0 8px 24px rgba(0, 0, 0, 0.42)",
+        "hoverBorderAccent": "#CFA968"
+      },
+      "spacing": {
+        "containerMax": "1320px",
+        "headerHeight": "64px"
+      }
+    }
+  }
+}

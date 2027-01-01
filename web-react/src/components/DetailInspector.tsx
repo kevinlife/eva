@@ -1,0 +1,771 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  Check,
+  Copy,
+  Edit3,
+  ExternalLink,
+  HardDrive,
+  History,
+  Lock,
+  Magnet,
+  Save,
+  Sparkles,
+  Star,
+  Unlock,
+  X,
+} from 'lucide-react';
+import {
+  ACTION_LABELS,
+  LOCATION_STATE_LABELS,
+  formatBytes,
+} from '../data/mockData';
+import type {
+  PathMode,
+  VideoDetailResponse,
+  VideoPatchPayload,
+} from '../types/eva';
+import CoverImage from './CoverImage';
+import VideoBadges from './VideoBadges';
+
+export interface DetailInspectorProps {
+  readonly detail: VideoDetailResponse | null;
+  readonly loading: boolean;
+  readonly saving: boolean;
+  readonly error: string | null;
+  readonly pathMode: PathMode;
+  readonly showCloseButton?: boolean;
+  readonly readonlyMode?: boolean;
+  readonly onClose?: () => void;
+  readonly onSelectActor: (actorName: string) => void;
+  readonly onCopyText: (text: string, label: string) => void;
+  readonly onSaveMetadata: (payload: VideoPatchPayload) => Promise<void>;
+  readonly onOpenPromote?: (videoId: number) => void;
+}
+
+export const DetailInspector: React.FC<DetailInspectorProps> = ({
+  detail,
+  loading,
+  saving,
+  error,
+  pathMode,
+  showCloseButton = false,
+  readonlyMode = false,
+  onClose,
+  onSelectActor,
+  onCopyText,
+  onSaveMetadata,
+  onOpenPromote,
+}) => {
+  const [editing, setEditing] = useState(false);
+  const [activeCoverIdx, setActiveCoverIdx] = useState(0);
+  const [titleDraft, setTitleDraft] = useState('');
+  const [releaseDraft, setReleaseDraft] = useState('');
+  const [makerDraft, setMakerDraft] = useState('');
+  const [directorDraft, setDirectorDraft] = useState('');
+  const [seriesDraft, setSeriesDraft] = useState('');
+  const [actorsDraft, setActorsDraft] = useState('');
+  const [notesDraft, setNotesDraft] = useState('');
+  const [lockedDraft, setLockedDraft] = useState(false);
+
+  useEffect(() => {
+    setEditing(false);
+    setActiveCoverIdx(0);
+    if (!detail) return;
+    setTitleDraft(detail.video.title || '');
+    setReleaseDraft(detail.video.release_date || '');
+    setMakerDraft(detail.video.maker || '');
+    setDirectorDraft(detail.video.director || '');
+    setSeriesDraft(detail.video.series || '');
+    setActorsDraft(detail.actors.join('、'));
+    setNotesDraft(detail.video.notes || '');
+    setLockedDraft(detail.video.is_metadata_locked);
+  }, [detail]);
+
+  if (loading) {
+    return (
+      <div className="space-y-4 p-5">
+        <div className="aspect-[16/10] animate-pulse rounded-theme-media bg-subtle dark:bg-subtle" />
+        <div className="h-6 w-2/3 animate-pulse rounded-theme-pill bg-subtle dark:bg-subtle" />
+        <div className="h-24 animate-pulse rounded-theme-card bg-subtle dark:bg-subtle" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="p-6 text-center text-sm text-danger dark:text-danger">
+        {error}
+      </div>
+    );
+  }
+
+  if (!detail) {
+    return null;
+  }
+
+  const { video, actors, media_files, physical_locations, transitions, video_sources, magnets, aliases } =
+    detail;
+  const codeLabel = video.canonical_code || `#${video.video_id}`;
+  const videoFiles = media_files.filter((f) => f.asset_type === 'video' && f.status === 'present');
+  const coverFiles = media_files.filter(
+    (f) => (f.asset_type === 'cover' || f.asset_type === 'fanart') && f.status === 'present'
+  );
+  const currentCover = coverFiles[activeCoverIdx] || coverFiles[0] || null;
+  const webCover = video_sources.find((s) => s.cover_url)?.cover_url || null;
+
+  const isLtx =
+    videoFiles.some((f) => f.is_ltx === 1) || magnets.some((m) => m.is_ltx === 1);
+  const is4k =
+    videoFiles.some((f) => f.is_4k === 1) || magnets.some((m) => m.is_4k === 1);
+  const isChSub =
+    videoFiles.some((f) => f.is_ch_sub === 1) || magnets.some((m) => m.has_ch_sub === 1);
+  const isUncensored =
+    videoFiles.some((f) => f.is_uncensored === 1) ||
+    magnets.some((m) => m.is_uncensored === 1);
+
+  const handleToggleLock = async () => {
+    await onSaveMetadata({ is_metadata_locked: !video.is_metadata_locked });
+  };
+
+  const handleSubmitEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedActors = actorsDraft
+      .split(/[、,，\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    await onSaveMetadata({
+      title: titleDraft,
+      release_date: releaseDraft,
+      maker: makerDraft,
+      director: directorDraft,
+      series: seriesDraft,
+      notes: notesDraft,
+      is_metadata_locked: lockedDraft,
+      actors: parsedActors,
+    });
+    setEditing(false);
+  };
+
+  const handleSetPrimaryCover = async (fileId: number) => {
+    await onSaveMetadata({ primary_cover_file_id: fileId });
+  };
+
+  return (
+    <div className="flex h-full flex-col">
+      {/* 頂部番號與控制列 */}
+      <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-hairline bg-surface/95 px-5 py-3.5 backdrop-blur-md dark:border-hairline dark:bg-surface/95">
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onCopyText(codeLabel, `已複製番號 ${codeLabel}`)}
+            title="點擊複製番號"
+            className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill border border-accent/40 bg-accent-soft px-3 py-1 font-mono text-xs font-semibold text-accent dark:border-accent/40 dark:bg-accent-soft dark:text-accent"
+          >
+            <span>{codeLabel}</span>
+            <Copy className="h-3 w-3" />
+          </button>
+
+          {!readonlyMode ? (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleToggleLock}
+              title={
+                video.is_metadata_locked
+                  ? '已鎖定：自動爬蟲不會覆蓋主表 Metadata（點擊解鎖）'
+                  : '未鎖定：點擊鎖定保護人工編輯的 Metadata'
+              }
+              className={`tactile-press inline-flex items-center gap-1 rounded-theme-pill border px-2.5 py-1 text-[11px] font-medium ${
+                video.is_metadata_locked
+                  ? 'border-stock/40 bg-stock-soft text-stock dark:border-stock/40 dark:bg-stock-soft dark:text-stock'
+                  : 'border-hairline bg-subtle text-ink-muted hover:text-ink dark:border-hairline dark:bg-subtle dark:text-ink-muted'
+              }`}
+            >
+              {video.is_metadata_locked ? (
+                <>
+                  <Lock className="h-3 w-3" />
+                  <span>已鎖定</span>
+                </>
+              ) : (
+                <>
+                  <Unlock className="h-3 w-3" />
+                  <span>未鎖定</span>
+                </>
+              )}
+            </button>
+          ) : (
+            video.is_metadata_locked && (
+              <span className="inline-flex items-center gap-1 rounded-theme-pill border border-stock/40 bg-stock-soft px-2.5 py-1 text-[11px] font-medium text-stock dark:border-stock/40 dark:bg-stock-soft dark:text-stock">
+                <Lock className="h-3 w-3" />
+                <span>已鎖定</span>
+              </span>
+            )
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {!readonlyMode && video.code_status !== 'coded' && onOpenPromote && (
+            <button
+              type="button"
+              onClick={() => onOpenPromote(video.video_id)}
+              className="tactile-press inline-flex items-center gap-1 rounded-theme-pill bg-accent px-2.5 py-1 text-xs font-semibold text-white shadow-theme-btn dark:bg-accent dark:text-canvas"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>轉正番號</span>
+            </button>
+          )}
+          {!readonlyMode && (
+            <button
+              type="button"
+              onClick={() => setEditing((v) => !v)}
+              className="tactile-press inline-flex items-center gap-1 rounded-theme-pill border border-hairline bg-subtle px-2.5 py-1 text-xs font-medium text-ink shadow-theme-btn hover:border-accent/50 dark:border-hairline dark:bg-subtle dark:text-ink"
+            >
+              <Edit3 className="h-3.5 w-3.5" />
+              <span>{editing ? '取消編輯' : '編輯'}</span>
+            </button>
+          )}
+          {showCloseButton && onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="關閉詳情面板"
+              className="tactile-press flex h-8 w-8 items-center justify-center rounded-theme-pill border border-hairline bg-subtle text-ink-muted hover:text-ink dark:border-hairline dark:bg-subtle dark:text-ink-muted"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 可捲動詳情主內容 */}
+      <div className="flex-1 space-y-5 overflow-y-auto p-5">
+        {detail.merged_from_video_id !== null && (
+          <div className="rounded-theme-input border border-gold/40 bg-gold-soft px-3 py-2 text-xs text-ink dark:border-gold/40 dark:bg-gold-soft dark:text-ink">
+            原作品 ID #{detail.merged_from_video_id} 已合併至本作品（#{video.video_id}）。
+          </div>
+        )}
+
+        {/* 主封面與多圖縮圖條 */}
+        <div className="space-y-2.5">
+          <div className="relative aspect-[16/10] w-full overflow-hidden rounded-theme-media border border-hairline bg-subtle dark:border-hairline dark:bg-subtle">
+            <CoverImage
+              coverFileId={currentCover ? currentCover.file_id : null}
+              webCoverUrl={webCover}
+              canonicalCode={video.canonical_code}
+              subtitle={currentCover?.root_code || null}
+              width={960}
+              alt={video.title || codeLabel}
+              className="h-full w-full"
+            />
+            {!readonlyMode && currentCover && currentCover.is_primary === 0 && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleSetPrimaryCover(currentCover.file_id)}
+                className="tactile-press absolute bottom-2.5 right-2.5 rounded-theme-pill bg-canvas/85 px-3 py-1 text-xs font-medium text-ink backdrop-blur-md hover:bg-accent hover:text-white dark:bg-canvas/85 dark:text-ink"
+              >
+                設為主封面
+              </button>
+            )}
+          </div>
+
+          {coverFiles.length > 1 && (
+            <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+              {coverFiles.map((cov, idx) => (
+                <button
+                  key={cov.file_id}
+                  type="button"
+                  onClick={() => setActiveCoverIdx(idx)}
+                  className={`relative h-14 w-20 shrink-0 overflow-hidden rounded-theme-media border transition-all ${
+                    idx === activeCoverIdx
+                      ? 'border-accent ring-2 ring-accent/40 dark:border-accent'
+                      : 'border-hairline opacity-75 hover:opacity-100 dark:border-hairline'
+                  }`}
+                >
+                  <CoverImage
+                    coverFileId={cov.file_id}
+                    canonicalCode={video.canonical_code}
+                    width={200}
+                    alt={cov.filename}
+                    className="h-full w-full"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* 標題與徽章 / 或內嵌編輯表單 */}
+        {editing ? (
+          <form
+            onSubmit={handleSubmitEdit}
+            className="space-y-3 rounded-theme-card border border-accent/40 bg-subtle/60 p-4 dark:border-accent/40 dark:bg-subtle/60"
+          >
+            <div className="text-xs font-semibold text-accent dark:text-accent">
+              編輯作品元數據（儲存後自動同步 FTS5 搜尋索引）
+            </div>
+            <label className="block space-y-1 text-xs">
+              <span className="text-ink-muted dark:text-ink-muted">作品標題</span>
+              <input
+                type="text"
+                value={titleDraft}
+                onChange={(e) => setTitleDraft(e.target.value)}
+                className="w-full rounded-theme-input border border-hairline bg-surface px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none dark:border-hairline dark:bg-surface dark:text-ink"
+              />
+            </label>
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="block space-y-1 text-xs">
+                <span className="text-ink-muted dark:text-ink-muted">發行日期</span>
+                <input
+                  type="text"
+                  placeholder="YYYY-MM-DD"
+                  value={releaseDraft}
+                  onChange={(e) => setReleaseDraft(e.target.value)}
+                  className="w-full rounded-theme-input border border-hairline bg-surface px-3 py-1.5 font-mono text-xs text-ink focus:border-accent focus:outline-none dark:border-hairline dark:bg-surface dark:text-ink"
+                />
+              </label>
+              <label className="block space-y-1 text-xs">
+                <span className="text-ink-muted dark:text-ink-muted">片商 (Maker)</span>
+                <input
+                  type="text"
+                  value={makerDraft}
+                  onChange={(e) => setMakerDraft(e.target.value)}
+                  className="w-full rounded-theme-input border border-hairline bg-surface px-3 py-1.5 text-xs text-ink focus:border-accent focus:outline-none dark:border-hairline dark:bg-surface dark:text-ink"
+                />
+              </label>
+              <label className="block space-y-1 text-xs">
+                <span className="text-ink-muted dark:text-ink-muted">導演 (Director)</span>
+                <input
+                  type="text"
+                  value={directorDraft}
+                  onChange={(e) => setDirectorDraft(e.target.value)}
+                  className="w-full rounded-theme-input border border-hairline bg-surface px-3 py-1.5 text-xs text-ink focus:border-accent focus:outline-none dark:border-hairline dark:bg-surface dark:text-ink"
+                />
+              </label>
+              <label className="block space-y-1 text-xs">
+                <span className="text-ink-muted dark:text-ink-muted">系列 (Series)</span>
+                <input
+                  type="text"
+                  value={seriesDraft}
+                  onChange={(e) => setSeriesDraft(e.target.value)}
+                  className="w-full rounded-theme-input border border-hairline bg-surface px-3 py-1.5 text-xs text-ink focus:border-accent focus:outline-none dark:border-hairline dark:bg-surface dark:text-ink"
+                />
+              </label>
+            </div>
+            <label className="block space-y-1 text-xs">
+              <span className="text-ink-muted dark:text-ink-muted">演員（以頓號「、」或逗號分隔）</span>
+              <input
+                type="text"
+                value={actorsDraft}
+                onChange={(e) => setActorsDraft(e.target.value)}
+                className="w-full rounded-theme-input border border-hairline bg-surface px-3 py-1.5 text-xs text-ink focus:border-accent focus:outline-none dark:border-hairline dark:bg-surface dark:text-ink"
+              />
+            </label>
+            <label className="block space-y-1 text-xs">
+              <span className="text-ink-muted dark:text-ink-muted">備註</span>
+              <textarea
+                rows={2}
+                value={notesDraft}
+                onChange={(e) => setNotesDraft(e.target.value)}
+                className="w-full rounded-theme-input border border-hairline bg-surface px-3 py-1.5 text-xs text-ink focus:border-accent focus:outline-none dark:border-hairline dark:bg-surface dark:text-ink"
+              />
+            </label>
+            <label className="flex items-center gap-2 text-xs text-ink dark:text-ink">
+              <input
+                type="checkbox"
+                checked={lockedDraft}
+                onChange={(e) => setLockedDraft(e.target.checked)}
+                className="rounded border-hairline accent-accent"
+              />
+              <span>鎖定元數據（防止自動爬蟲覆蓋人工修改）</span>
+            </label>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setEditing(false)}
+                className="rounded-theme-pill border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted dark:border-hairline dark:bg-surface dark:text-ink-muted"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="tactile-press inline-flex items-center gap-1 rounded-theme-pill bg-accent px-4 py-1.5 text-xs font-semibold text-white shadow-theme-btn disabled:opacity-50 dark:bg-accent dark:text-canvas"
+              >
+                <Save className="h-3.5 w-3.5" />
+                <span>{saving ? '儲存中…' : '儲存變更'}</span>
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="space-y-3">
+            <VideoBadges
+              hasNasStock={videoFiles.length > 0}
+              hasMagnet={magnets.length > 0}
+              isLtx={isLtx}
+              is4k={is4k}
+              isChSub={isChSub}
+              isUncensored={isUncensored}
+              isLocked={video.is_metadata_locked}
+              magnetCount={magnets.length}
+            />
+            <h2 className="font-display text-lg font-bold leading-snug text-ink dark:text-ink sm:text-xl">
+              {video.title || `（尚未補完標題 · ${codeLabel}）`}
+            </h2>
+            {actors.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {actors.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => onSelectActor(name)}
+                    className="tactile-press rounded-theme-pill border border-hairline bg-subtle px-2.5 py-1 text-xs font-medium text-ink hover:border-accent hover:text-accent dark:border-hairline dark:bg-subtle dark:text-ink dark:hover:text-accent"
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* 技術元數據格表 */}
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-theme-card border border-hairline bg-subtle/50 p-3.5 text-xs dark:border-hairline dark:bg-subtle/50">
+              <div>
+                <dt className="text-ink-muted dark:text-ink-muted">發行日期</dt>
+                <dd className="mt-0.5 font-mono font-medium text-ink dark:text-ink">
+                  {video.release_date || '-'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-ink-muted dark:text-ink-muted">片商 (Maker)</dt>
+                <dd className="mt-0.5 font-medium text-ink dark:text-ink">
+                  {video.maker || '-'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-ink-muted dark:text-ink-muted">導演 (Director)</dt>
+                <dd className="mt-0.5 font-medium text-ink dark:text-ink">
+                  {video.director || '-'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-ink-muted dark:text-ink-muted">系列 / 來源</dt>
+                <dd className="mt-0.5 font-medium text-ink dark:text-ink">
+                  {video.series || video.metadata_source || '-'}
+                </dd>
+              </div>
+              {aliases.length > 1 && (
+                <div className="col-span-2 border-t border-hairline/70 pt-2 dark:border-hairline/70">
+                  <dt className="text-ink-muted dark:text-ink-muted">檢索別名</dt>
+                  <dd className="mt-1 flex flex-wrap gap-1">
+                    {aliases.map((a) => (
+                      <span
+                        key={a.alias_id}
+                        className="rounded-theme-pill bg-surface px-2 py-0.5 font-mono text-[11px] text-ink-muted dark:bg-surface dark:text-ink-muted"
+                      >
+                        {a.alias_code}
+                      </span>
+                    ))}
+                  </dd>
+                </div>
+              )}
+              {video.notes && (
+                <div className="col-span-2 border-t border-hairline/70 pt-2 dark:border-hairline/70">
+                  <dt className="text-ink-muted dark:text-ink-muted">人工備註</dt>
+                  <dd className="mt-0.5 whitespace-pre-wrap text-ink dark:text-ink">
+                    {video.notes}
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </div>
+        )}
+
+        {/* NAS 現役實體影片檔 */}
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-ink-muted dark:text-ink-muted">
+              <HardDrive className="h-3.5 w-3.5 text-stock dark:text-stock" />
+              NAS 實體影片庫存（{videoFiles.length}）
+            </h3>
+            <span className="font-mono text-[11px] text-ink-muted dark:text-ink-muted">
+              目前路徑格式：{pathMode.toUpperCase()}
+            </span>
+          </div>
+
+          {videoFiles.length === 0 ? (
+            <div className="rounded-theme-card border border-dashed border-hairline p-4 text-center text-xs text-ink-muted dark:border-hairline dark:text-ink-muted">
+              目前 NAS 尚無此作品的現役影片檔。
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {videoFiles.map((f) => {
+                const displayPath = f.paths[pathMode] || f.paths.linux || f.relative_path;
+                return (
+                  <div
+                    key={f.file_id}
+                    className="rounded-theme-card border border-hairline bg-subtle/60 p-3 dark:border-hairline dark:bg-subtle/60"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-theme-pill bg-stock-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-stock dark:bg-stock-soft dark:text-stock">
+                          {f.root_code}
+                        </span>
+                        <span className="font-mono text-xs font-medium tabular-nums text-ink dark:text-ink">
+                          {formatBytes(f.size_bytes)}
+                        </span>
+                        {f.part_label && (
+                          <span className="rounded-theme-pill bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-muted dark:bg-surface dark:text-ink-muted">
+                            PART {f.part_label}
+                          </span>
+                        )}
+                        {f.is_ltx === 1 && (
+                          <span className="rounded-theme-pill bg-ltx-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ltx dark:bg-ltx-soft dark:text-ltx">
+                            _LTX
+                          </span>
+                        )}
+                        {f.is_4k === 1 && (
+                          <span className="rounded-theme-pill bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent dark:bg-accent-soft dark:text-accent">
+                            4K
+                          </span>
+                        )}
+                        {f.is_ch_sub === 1 && (
+                          <span className="rounded-theme-pill bg-gold-soft px-1.5 py-0.5 text-[10px] font-medium text-gold dark:bg-gold-soft dark:text-gold">
+                            中字 _C
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onCopyText(displayPath, '已複製 NAS 路徑')}
+                        className="tactile-press inline-flex shrink-0 items-center gap-1 rounded-theme-pill border border-hairline bg-surface px-2.5 py-1 text-[11px] font-medium text-ink shadow-theme-btn hover:border-stock dark:border-hairline dark:bg-surface dark:text-ink"
+                      >
+                        <Copy className="h-3 w-3" />
+                        <span>複製</span>
+                      </button>
+                    </div>
+                    <div className="mt-2 break-all font-mono text-[11px] leading-relaxed text-ink-muted dark:text-ink-muted">
+                      {displayPath}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* 精選磁力連結（_LTX 清晰無碼優先排序） */}
+        <section className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-ink-muted dark:text-ink-muted">
+              <Magnet className="h-3.5 w-3.5 text-magnet dark:text-magnet" />
+              磁力連結（{magnets.length} · _LTX 優先排序）
+            </h3>
+          </div>
+
+          {magnets.length === 0 ? (
+            <div className="rounded-theme-card border border-dashed border-hairline p-4 text-center text-xs text-ink-muted dark:border-hairline dark:text-ink-muted">
+              尚無收錄磁力連結。
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {magnets.map((m) => (
+                <div
+                  key={m.info_hash}
+                  className={`rounded-theme-card border p-3 transition-all ${
+                    m.is_best_choice === 1
+                      ? 'border-magnet/50 bg-magnet-soft/55 dark:border-magnet/50 dark:bg-magnet-soft/45'
+                      : 'border-hairline bg-subtle/50 dark:border-hairline dark:bg-subtle/50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {m.is_best_choice === 1 && (
+                        <span className="inline-flex items-center gap-0.5 rounded-theme-pill bg-magnet px-2 py-0.5 text-[10px] font-semibold text-white dark:bg-magnet dark:text-canvas">
+                          <Check className="h-2.5 w-2.5" />
+                          最佳推薦
+                        </span>
+                      )}
+                      {m.is_ltx === 1 && (
+                        <span className="rounded-theme-pill bg-ltx-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-ltx dark:bg-ltx-soft dark:text-ltx">
+                          _LTX 清晰無碼
+                        </span>
+                      )}
+                      {m.is_4k === 1 && (
+                        <span className="rounded-theme-pill bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-accent dark:bg-accent-soft dark:text-accent">
+                          4K
+                        </span>
+                      )}
+                      {m.has_ch_sub === 1 && (
+                        <span className="rounded-theme-pill bg-gold-soft px-2 py-0.5 text-[10px] font-medium text-gold dark:bg-gold-soft dark:text-gold">
+                          中字 _C
+                        </span>
+                      )}
+                      <span className="font-mono text-xs font-semibold tabular-nums text-ink dark:text-ink">
+                        {m.size_text && m.size_text !== '-' ? m.size_text : formatBytes(m.size_bytes)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onCopyText(m.magnet_uri, '已複製磁力連結')}
+                      className="tactile-press inline-flex shrink-0 items-center gap-1 rounded-theme-pill bg-magnet px-3 py-1 text-[11px] font-semibold text-white shadow-theme-btn hover:opacity-90 dark:bg-magnet dark:text-canvas"
+                    >
+                      <Copy className="h-3 w-3" />
+                      <span>複製磁力</span>
+                    </button>
+                  </div>
+                  <div className="mt-1.5 break-all font-mono text-[11px] text-ink-muted dark:text-ink-muted">
+                    {m.dn || m.info_hash}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* 網路來源與評分 */}
+        {video_sources.length > 0 && (
+          <section className="space-y-2">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted dark:text-ink-muted">
+              來源與評分紀錄（{video_sources.length}）
+            </h3>
+            <div className="space-y-1.5">
+              {video_sources.map((src) => (
+                <div
+                  key={src.source}
+                  className="flex items-center justify-between gap-2 rounded-theme-input border border-hairline bg-subtle/40 px-3 py-2 text-xs dark:border-hairline dark:bg-subtle/40"
+                >
+                  <div className="min-w-0">
+                    <span className="font-mono font-semibold uppercase text-ink dark:text-ink">
+                      {src.source}
+                    </span>
+                    {src.query_note && (
+                      <span className="ml-2 text-ink-muted dark:text-ink-muted">
+                        {src.query_note}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2 font-mono tabular-nums">
+                    {src.rating != null && (
+                      <span className="inline-flex items-center gap-0.5 font-semibold text-gold dark:text-gold">
+                        <Star className="h-3 w-3 fill-current" />
+                        {src.rating.toFixed(2)}
+                        {src.votes ? ` (${src.votes})` : ''}
+                      </span>
+                    )}
+                    {src.source_url && (
+                      <a
+                        href={src.source_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-accent hover:underline dark:text-accent"
+                        aria-label={`開啟 ${src.source} 原始連結`}
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 全歷程搬移時間軸與歷史實體位置（Append-Only Provenance） */}
+        <section className="space-y-2.5">
+          <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-ink-muted dark:text-ink-muted">
+            <History className="h-3.5 w-3.5 text-ltx dark:text-ltx" />
+            實體位置與遷移履歷（{physical_locations.length} 位置 · {transitions.length} 變遷）
+          </h3>
+
+          {transitions.length > 0 && (
+            <ol className="space-y-2 border-l-2 border-hairline pl-3.5 dark:border-hairline">
+              {transitions.slice(0, 12).map((tr) => (
+                <li key={tr.transition_id} className="relative text-xs">
+                  <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-surface bg-accent dark:border-surface dark:bg-accent" />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="rounded-theme-pill bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent dark:bg-accent-soft dark:text-accent">
+                      {ACTION_LABELS[tr.action] || tr.action}
+                    </span>
+                    <span className="font-mono text-[11px] text-ink-muted dark:text-ink-muted">
+                      {tr.occurred_at}
+                    </span>
+                    {tr.batch_id && (
+                      <span className="font-mono text-[10px] text-ink-muted/80 dark:text-ink-muted/80">
+                        {tr.batch_id}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-1 break-all font-mono text-[11px] text-ink-muted dark:text-ink-muted">
+                    {tr.from_relative_path && (
+                      <span>
+                        [{tr.from_root_code}] {tr.from_relative_path}
+                      </span>
+                    )}
+                    {tr.from_relative_path && tr.to_relative_path && (
+                      <ArrowRight className="inline h-3 w-3 shrink-0 text-accent" />
+                    )}
+                    {tr.to_relative_path && (
+                      <span className="text-ink dark:text-ink">
+                        [{tr.to_root_code}] {tr.to_relative_path}
+                      </span>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+
+          {physical_locations.length > 0 && (
+            <details className="rounded-theme-card border border-hairline bg-subtle/40 p-3 text-xs dark:border-hairline dark:bg-subtle/40">
+              <summary className="cursor-pointer font-medium text-ink dark:text-ink">
+                展開全部實體位置留痕清單（{physical_locations.length} 筆）
+              </summary>
+              <div className="mt-2.5 space-y-2">
+                {physical_locations.slice(0, 30).map((loc) => {
+                  const pStr = loc.paths[pathMode] || loc.paths.linux || loc.relative_path;
+                  return (
+                    <div
+                      key={loc.location_id}
+                      className="flex items-start justify-between gap-2 border-t border-hairline/60 pt-2 dark:border-hairline/60"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`rounded-theme-pill px-1.5 py-0.5 text-[10px] font-medium ${
+                              loc.location_state === 'active'
+                                ? 'bg-stock-soft text-stock dark:bg-stock-soft dark:text-stock'
+                                : 'bg-surface text-ink-muted dark:bg-surface dark:text-ink-muted'
+                            }`}
+                          >
+                            {LOCATION_STATE_LABELS[loc.location_state] || loc.location_state}
+                          </span>
+                          <span className="font-mono text-[10px] text-ink-muted dark:text-ink-muted">
+                            {loc.root_code} · {loc.location_type}
+                          </span>
+                        </div>
+                        <div className="mt-1 break-all font-mono text-[11px] text-ink-muted dark:text-ink-muted">
+                          {pStr}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onCopyText(pStr, '已複製歷史路徑')}
+                        aria-label="複製位置路徑"
+                        className="rounded-theme-pill p-1 text-ink-muted hover:text-ink dark:text-ink-muted dark:hover:text-ink"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </details>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+};
+
+export default DetailInspector;

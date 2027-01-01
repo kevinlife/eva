@@ -1,0 +1,21 @@
+services:
+  miss-rhapsody-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: eva-miss-rhapsody
+    restart: unless-stopped
+    ports:
+      - "${EVA_PORT:-8788}:8787"
+    environment:
+      EVA_DB_PATH: /app/data/mv.db
+      EVA_BACKUP_DIR: /app/backups
+      EVA_COVER_DIR: /vol1/1000/Share/AVS
+      EVA_THUMB_CACHE_DIR: /vol1/1000/Share/AVS/.thumbs
+      EVA_AVS_ROOT: /vol02/1000-0-85ffee02/AVS
+      EVA_SCAN_ALPHA_ONLY: "true"
+    volumes:
+      - ./data:/app/data
+      - ./backups:/app/backups
+      - /vol1/1000/Share/AVS:/vol1/1000/Share/AVS
+      - /vol02/1000-0-85ffee02/AVS:/vol02/1000-0-85ffee02/AVS:ro

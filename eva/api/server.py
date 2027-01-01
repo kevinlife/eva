@@ -1,0 +1,403 @@
+"""零外部依賴 ThreadingHTTPServer REST API 與 SPA 靜態資源託管伺服器。"""
+
+from __future__ import annotations
+
+import gzip
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import mimetypes
+from pathlib import Path
+import re
+from typing import Any
+from urllib.parse import parse_qs, unquote, urlparse
+
+from eva.api.service import EvaService
+from eva.core.logger import EvaLogger
+from eva.core.settings import EvaSettings, PROJECT_ROOT, load_settings
+
+_VIDEO_ID_RE = re.compile(r"^/api/videos/(\d+)$")
+_MEDIA_THUMB_RE = re.compile(r"^/api/media/(\d+)/thumb$")
+_TRIAGE_PREVIEW_RE = re.compile(r"^/api/triage/(\d+)/promote-preview$")
+_TRIAGE_PROMOTE_RE = re.compile(r"^/api/triage/(\d+)/promote$")
+
+
+def _qs_first(qs: dict[str, list[str]], key: str, default: str = "") -> str:
+    vals = qs.get(key)
+    return vals[0] if vals else default
+
+
+def _qs_bool(qs: dict[str, list[str]], key: str) -> bool:
+    val = _qs_first(qs, key, "").strip().lower()
+    return val in ("1", "true", "yes", "on")
+
+
+def _qs_int(qs: dict[str, list[str]], key: str, default: int) -> int:
+    raw = _qs_first(qs, key, "").strip()
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError as exc:
+        raise ValueError(f"參數 {key} 必須為整數：{raw}") from exc
+
+
+class EvaHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(
+        self,
+        server_address: tuple[str, int],
+        service: EvaService,
+        static_dir: Path,
+        logger: EvaLogger,
+    ) -> None:
+        self.service = service
+        self.static_dir = static_dir.resolve()
+        self.logger = logger
+        super().__init__(server_address, EvaRequestHandler)
+
+
+class EvaRequestHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, format: str, *args: Any) -> None:
+        # 透過 EvaLogger 統一格式化輸出，避免預設 stderr 雜訊
+        srv: EvaHTTPServer = self.server  # type: ignore[assignment]
+        srv.logger.debug(f"{self.address_string()} {format % args}")
+
+    def _accepts_gzip(self) -> bool:
+        ae = self.headers.get("Accept-Encoding", "")
+        return "gzip" in ae.lower()
+
+    def _send_bytes(
+        self,
+        status: int,
+        body: bytes,
+        content_type: str,
+        *,
+        extra_headers: dict[str, str] | None = None,
+        allow_gzip: bool = True,
+    ) -> None:
+        payload = body
+        use_gzip = allow_gzip and len(body) >= 512 and self._accepts_gzip()
+        if use_gzip:
+            payload = gzip.compress(body, compresslevel=5)
+
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, If-None-Match")
+        if use_gzip:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+        if extra_headers:
+            for k, v in extra_headers.items():
+                self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(payload)
+
+    def _send_json(self, status: int, data: Any) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self._send_bytes(status, body, "application/json; charset=utf-8")
+
+    def _send_error_json(self, status: int, message: str) -> None:
+        self._send_json(status, {"error": message})
+
+    def _read_json_body(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        if length <= 0:
+            return {}
+        if length > 2 * 1024 * 1024:
+            raise ValueError("請求內容過大（超過 2MB）")
+        raw = self.rfile.read(length)
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except Exception as exc:
+            raise ValueError("無效的 JSON 請求內容") from exc
+        if not isinstance(data, dict):
+            raise ValueError("JSON 請求主體必須為物件")
+        return data
+
+    def do_OPTIONS(self) -> None:
+        self._send_bytes(HTTPStatus.NO_CONTENT, b"", "text/plain; charset=utf-8", allow_gzip=False)
+
+    def do_HEAD(self) -> None:
+        self.do_GET()
+
+    def do_GET(self) -> None:
+        srv: EvaHTTPServer = self.server  # type: ignore[assignment]
+        parsed = urlparse(self.path)
+        path = unquote(parsed.path)
+        qs = parse_qs(parsed.query, keep_blank_values=False)
+
+        try:
+            if path == "/api/health":
+                self._send_json(HTTPStatus.OK, srv.service.get_health())
+                return
+
+            if path == "/api/stats/overview":
+                self._send_json(HTTPStatus.OK, srv.service.get_overview_stats())
+                return
+
+            if path == "/api/actors/top":
+                data = srv.service.get_top_actors(
+                    q=_qs_first(qs, "q"),
+                    limit=_qs_int(qs, "limit", 30),
+                )
+                self._send_json(HTTPStatus.OK, {"items": data})
+                return
+
+            if path == "/api/search":
+                res = srv.service.search_videos(
+                    q=_qs_first(qs, "q"),
+                    date_from=_qs_first(qs, "date_from"),
+                    date_to=_qs_first(qs, "date_to"),
+                    stock=_qs_first(qs, "stock", "all"),
+                    has_magnet=_qs_first(qs, "has_magnet"),
+                    code_status=_qs_first(qs, "code_status"),
+                    root_code=_qs_first(qs, "root_code"),
+                    is_ch_sub=_qs_bool(qs, "is_ch_sub"),
+                    is_4k=_qs_bool(qs, "is_4k"),
+                    is_uncensored=_qs_bool(qs, "is_uncensored"),
+                    is_ltx=_qs_bool(qs, "is_ltx"),
+                    multi_file=_qs_bool(qs, "multi_file"),
+                    code_only=_qs_bool(qs, "code_only"),
+                    has_cover=_qs_bool(qs, "has_cover"),
+                    actor=_qs_first(qs, "actor"),
+                    sort=_qs_first(qs, "sort", "release_desc"),
+                    page=_qs_int(qs, "page", 1),
+                    page_size=_qs_int(qs, "page_size", 24),
+                )
+                self._send_json(HTTPStatus.OK, res)
+                return
+
+            m_vid = _VIDEO_ID_RE.match(path)
+            if m_vid:
+                detail = srv.service.get_video_detail(int(m_vid.group(1)))
+                if detail is None:
+                    self._send_error_json(HTTPStatus.NOT_FOUND, "找不到指定的作品")
+                    return
+                self._send_json(HTTPStatus.OK, detail)
+                return
+
+            if path == "/api/locations/lookup":
+                res = srv.service.lookup_locations(
+                    _qs_first(qs, "q"),
+                    limit=_qs_int(qs, "limit", 50),
+                )
+                self._send_json(HTTPStatus.OK, res)
+                return
+
+            if path == "/api/triage":
+                res = srv.service.list_triage(
+                    status=_qs_first(qs, "status", "unidentified"),
+                    page=_qs_int(qs, "page", 1),
+                    page_size=_qs_int(qs, "page_size", 24),
+                )
+                self._send_json(HTTPStatus.OK, res)
+                return
+
+            m_prev = _TRIAGE_PREVIEW_RE.match(path)
+            if m_prev:
+                res = srv.service.preview_promote(int(m_prev.group(1)), _qs_first(qs, "code"))
+                self._send_json(HTTPStatus.OK, res)
+                return
+
+            m_thumb = _MEDIA_THUMB_RE.match(path)
+            if m_thumb:
+                width = _qs_int(qs, "w", 480)
+                cover = srv.service.get_cover_bytes(int(m_thumb.group(1)), width=width)
+                if cover is None:
+                    self._send_error_json(HTTPStatus.NOT_FOUND, "找不到封面圖片")
+                    return
+                data_bytes, mime, etag = cover
+                inm = (self.headers.get("If-None-Match") or "").strip().strip('"')
+                if inm == etag:
+                    self.send_response(HTTPStatus.NOT_MODIFIED)
+                    self.send_header("ETag", f'"{etag}"')
+                    self.send_header("Cache-Control", "public, max-age=86400")
+                    self.end_headers()
+                    return
+                self._send_bytes(
+                    HTTPStatus.OK,
+                    data_bytes,
+                    mime,
+                    extra_headers={
+                        "ETag": f'"{etag}"',
+                        "Cache-Control": "public, max-age=86400",
+                    },
+                    allow_gzip=False,
+                )
+                return
+
+            if path == "/api/scanner/status":
+                self._send_json(HTTPStatus.OK, srv.service.get_scanner_status())
+                return
+
+            if path.startswith("/api/"):
+                self._send_error_json(HTTPStatus.NOT_FOUND, f"未知 API 端點：{path}")
+                return
+
+            self._serve_static(path)
+        except PermissionError as exc:
+            self._send_error_json(HTTPStatus.FORBIDDEN, str(exc))
+        except ValueError as exc:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
+        except LookupError as exc:
+            self._send_error_json(HTTPStatus.NOT_FOUND, str(exc))
+        except Exception as exc:
+            srv.logger.error(f"處理 GET {path} 發生例外：{type(exc).__name__}: {exc}")
+            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "伺服器內部錯誤")
+
+    def do_PATCH(self) -> None:
+        srv: EvaHTTPServer = self.server  # type: ignore[assignment]
+        if srv.service.readonly:
+            self._send_error_json(HTTPStatus.FORBIDDEN, "目前為唯讀查詢模式，已停用管理與寫入操作")
+            return
+        path = unquote(urlparse(self.path).path)
+        try:
+            m_vid = _VIDEO_ID_RE.match(path)
+            if m_vid:
+                payload = self._read_json_body()
+                updated = srv.service.patch_video(int(m_vid.group(1)), payload)
+                if updated is None:
+                    self._send_error_json(HTTPStatus.NOT_FOUND, "找不到指定的作品")
+                    return
+                self._send_json(HTTPStatus.OK, updated)
+                return
+            self._send_error_json(HTTPStatus.NOT_FOUND, f"未知 PATCH 端點：{path}")
+        except PermissionError as exc:
+            self._send_error_json(HTTPStatus.FORBIDDEN, str(exc))
+        except ValueError as exc:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
+        except Exception as exc:
+            srv.logger.error(f"處理 PATCH {path} 發生例外：{type(exc).__name__}: {exc}")
+            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "伺服器內部錯誤")
+
+    def do_POST(self) -> None:
+        srv: EvaHTTPServer = self.server  # type: ignore[assignment]
+        if srv.service.readonly:
+            self._send_error_json(HTTPStatus.FORBIDDEN, "目前為唯讀查詢模式，已停用管理與寫入操作")
+            return
+        path = unquote(urlparse(self.path).path)
+        try:
+            if path == "/api/scanner/run":
+                payload = self._read_json_body()
+                res = srv.service.trigger_nas_scan(
+                    dry_run=bool(payload.get("dry_run", True)),
+                    backfill_hash=bool(
+                        payload.get("compute_quick_hash_on_backfill", payload.get("backfill_hash", False))
+                    ),
+                    sync=bool(payload.get("sync", False)),
+                )
+                self._send_json(HTTPStatus.OK, res)
+                return
+
+            if path == "/api/ops/backup":
+                res = srv.service.create_backup()
+                self._send_json(HTTPStatus.OK, res)
+                return
+
+            if path == "/api/triage/collect-uncoded":
+                payload = self._read_json_body()
+                res = srv.service.collect_uncoded(
+                    dry_run=bool(payload.get("dry_run", True)),
+                    perform_disk_move=bool(payload.get("perform_disk_move", False)),
+                )
+                self._send_json(HTTPStatus.OK, res)
+                return
+
+            m_prom = _TRIAGE_PROMOTE_RE.match(path)
+            if m_prom:
+                payload = self._read_json_body()
+                res = srv.service.execute_promote(
+                    int(m_prom.group(1)),
+                    str(payload.get("code") or ""),
+                    perform_disk_move=bool(payload.get("perform_disk_move", False)),
+                    note=payload.get("note"),
+                )
+                self._send_json(HTTPStatus.OK, res)
+                return
+
+            self._send_error_json(HTTPStatus.NOT_FOUND, f"未知 POST 端點：{path}")
+        except ValueError as exc:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
+        except LookupError as exc:
+            self._send_error_json(HTTPStatus.NOT_FOUND, str(exc))
+        except Exception as exc:
+            srv.logger.error(f"處理 POST {path} 發生例外：{type(exc).__name__}: {exc}")
+            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "伺服器內部錯誤")
+
+    def _serve_static(self, req_path: str) -> None:
+        srv: EvaHTTPServer = self.server  # type: ignore[assignment]
+        static_dir = srv.static_dir
+        rel = req_path.lstrip("/") or "index.html"
+        target = (static_dir / rel).resolve()
+        try:
+            target.relative_to(static_dir)
+        except Exception:
+            self._send_error_json(HTTPStatus.FORBIDDEN, "禁止存取此路徑")
+            return
+
+        if not target.is_file():
+            # SPA 前端路由回退至 index.html（靜態副檔名缺失仍回傳 404）
+            if "." in Path(rel).name and not rel.endswith(".html"):
+                self._send_error_json(HTTPStatus.NOT_FOUND, "找不到靜態資源")
+                return
+            target = static_dir / "index.html"
+            if not target.is_file():
+                self._send_bytes(
+                    HTTPStatus.OK,
+                    "<!doctype html><html lang='zh-Hant'><meta charset='utf-8'><title>小姐姐狂想曲</title><body style='font-family:sans-serif;padding:2rem'><h1>小姐姐狂想曲 API 執行中</h1><p>前端尚未建置至 web-react/dist，請於 web-react 目錄執行 npm install && npm run build。</p></body></html>".encode("utf-8"),
+                    "text/html; charset=utf-8",
+                )
+                return
+
+        mime, _ = mimetypes.guess_type(str(target))
+        if not mime:
+            if target.suffix == ".js":
+                mime = "application/javascript; charset=utf-8"
+            elif target.suffix == ".css":
+                mime = "text/css; charset=utf-8"
+            else:
+                mime = "application/octet-stream"
+        elif mime.startswith("text/") or mime in ("application/javascript", "application/json", "image/svg+xml"):
+            mime = f"{mime}; charset=utf-8"
+
+        cache_ctrl = (
+            "public, max-age=31536000, immutable"
+            if "/assets/" in f"/{rel}"
+            else "no-cache"
+        )
+        self._send_bytes(
+            HTTPStatus.OK,
+            target.read_bytes(),
+            mime,
+            extra_headers={"Cache-Control": cache_ctrl},
+            allow_gzip=not mime.startswith(("image/", "video/", "audio/")),
+        )
+
+
+def create_server(
+    *,
+    host: str = "0.0.0.0",
+    port: int = 8787,
+    settings: EvaSettings | None = None,
+    static_dir: Path | None = None,
+    logger: EvaLogger | None = None,
+    readonly: bool | None = None,
+) -> EvaHTTPServer:
+    cfg = settings or load_settings()
+    log = logger or EvaLogger(program="eva-web", min_level="info")
+    cfg.register_secrets(log)
+    svc = EvaService(cfg, readonly=readonly)
+    if static_dir is None:
+        dist_dir = PROJECT_ROOT / "web-react" / "dist"
+        fallback_dir = PROJECT_ROOT / "web"
+        static_dir = dist_dir if (dist_dir / "index.html").is_file() else fallback_dir
+    return EvaHTTPServer((host, port), svc, static_dir, log)

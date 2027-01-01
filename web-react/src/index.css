@@ -1,0 +1,232 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================================
+ * 「小姐姐狂想曲」雙風格語意 Design Tokens
+ * 提取自 Stitch 專案 15755706507048701916 (風格一) 與 6710354871882922948 (風格二)
+ * ============================================================================ */
+
+:root,
+html[data-style='healing'] {
+  /* 風格一 · 晨霧奶白淺色模式 (#F6F4EF) */
+  --color-canvas: 246 244 239;
+  --color-surface: 252 251 248;
+  --color-subtle: 239 236 228;
+  --color-border: 229 223 211;
+  --color-ink-primary: 35 38 47;
+  --color-ink-secondary: 107 112 125;
+  --color-accent: 196 116 90;
+  --color-accent-deep: 142 73 50;
+  --color-accent-soft: 247 233 227;
+  --color-gold: 194 139 62;
+  --color-gold-soft: 251 241 223;
+  --color-stock: 74 139 124;
+  --color-stock-soft: 228 243 238;
+  --color-magnet: 194 139 62;
+  --color-magnet-soft: 251 241 223;
+  --color-ltx: 123 120 154;
+  --color-ltx-soft: 239 237 247;
+  --color-danger: 186 26 26;
+  --color-danger-soft: 255 218 214;
+
+  --font-display: 'Plus Jakarta Sans', 'Noto Sans TC', system-ui, sans-serif;
+  --font-body: 'Plus Jakarta Sans', 'Noto Sans TC', system-ui, sans-serif;
+
+  --radius-card: 28px;
+  --radius-media: 20px;
+  --radius-input: 28px;
+  --radius-pill: 9999px;
+  --stage-max-width: 1280px;
+
+  --shadow-card: 0 10px 30px -10px rgba(35, 38, 47, 0.07), inset 1px 1px 0px rgba(255, 255, 255, 0.8);
+  --shadow-btn: 0 4px 12px -2px rgba(35, 38, 47, 0.09), inset 1px 1px 0px rgba(255, 255, 255, 0.72);
+  --shadow-input: inset 0 2px 6px rgba(35, 38, 47, 0.06), 0 8px 24px -10px rgba(35, 38, 47, 0.08);
+}
+
+html[data-style='healing'].dark {
+  /* 風格一 · 深夜助眠深藍黑模式 (#0D111A) */
+  --color-canvas: 13 17 26;
+  --color-surface: 21 27 40;
+  --color-subtle: 28 36 54;
+  --color-border: 42 52 74;
+  --color-ink-primary: 238 241 247;
+  --color-ink-secondary: 141 151 171;
+  --color-accent: 121 184 255;
+  --color-accent-deep: 76 148 232;
+  --color-accent-soft: 24 41 68;
+  --color-gold: 229 181 103;
+  --color-gold-soft: 46 37 22;
+  --color-stock: 92 201 167;
+  --color-stock-soft: 19 46 42;
+  --color-magnet: 229 181 103;
+  --color-magnet-soft: 46 37 22;
+  --color-ltx: 198 146 232;
+  --color-ltx-soft: 40 29 54;
+  --color-danger: 255 180 171;
+  --color-danger-soft: 84 20 22;
+
+  --shadow-card: 0 12px 30px -8px rgba(4, 6, 12, 0.68), inset 0 1px 0 rgba(238, 241, 247, 0.07);
+  --shadow-btn: 0 4px 12px rgba(4, 6, 12, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --shadow-input: inset 0 2px 7px rgba(4, 6, 12, 0.7), inset 0 1px 0 rgba(238, 241, 247, 0.04);
+}
+
+html[data-style='velvet'] {
+  /* 風格二 · 典藏象牙紙淺色模式 (#FAF6F0) */
+  --color-canvas: 250 246 240;
+  --color-surface: 255 255 255;
+  --color-subtle: 242 236 226;
+  --color-border: 228 220 208;
+  --color-ink-primary: 24 22 27;
+  --color-ink-secondary: 102 96 108;
+  --color-accent: 196 60 72;
+  --color-accent-deep: 158 42 53;
+  --color-accent-soft: 250 232 234;
+  --color-gold: 166 124 55;
+  --color-gold-soft: 247 238 219;
+  --color-stock: 23 122 101;
+  --color-stock-soft: 230 244 240;
+  --color-magnet: 166 124 55;
+  --color-magnet-soft: 251 243 228;
+  --color-ltx: 166 124 55;
+  --color-ltx-soft: 247 238 219;
+  --color-danger: 186 26 26;
+  --color-danger-soft: 253 230 228;
+
+  --font-display: 'Playfair Display', 'Noto Serif TC', Georgia, serif;
+  --font-body: 'Inter', 'Noto Sans TC', system-ui, sans-serif;
+
+  --radius-card: 14px;
+  --radius-media: 10px;
+  --radius-input: 10px;
+  --radius-pill: 8px;
+  --stage-max-width: 1320px;
+
+  --shadow-card: 0 2px 10px -4px rgba(24, 22, 27, 0.06);
+  --shadow-btn: 0 1px 3px rgba(24, 22, 27, 0.08);
+  --shadow-input: none;
+}
+
+html[data-style='velvet'].dark {
+  /* 風格二 · 天鵝絨黑曜深色模式 (#100E12) */
+  --color-canvas: 16 14 18;
+  --color-surface: 24 21 28;
+  --color-subtle: 33 29 39;
+  --color-border: 46 40 54;
+  --color-ink-primary: 244 239 230;
+  --color-ink-secondary: 157 149 165;
+  --color-accent: 217 78 90;
+  --color-accent-deep: 184 58 69;
+  --color-accent-soft: 56 24 30;
+  --color-gold: 207 169 104;
+  --color-gold-soft: 43 36 24;
+  --color-stock: 43 168 138;
+  --color-stock-soft: 18 43 38;
+  --color-magnet: 207 169 104;
+  --color-magnet-soft: 43 36 24;
+  --color-ltx: 207 169 104;
+  --color-ltx-soft: 41 33 22;
+  --color-danger: 242 139 130;
+  --color-danger-soft: 74 22 24;
+
+  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.42);
+  --shadow-btn: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-input: none;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-body);
+    transition: background-color 0.28s ease, color 0.28s ease;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* 風格一簽名視覺：絲滑漸變呼吸光球 */
+@keyframes rhapsodyBreathe {
+  0%,
+  100% {
+    transform: translate3d(-50%, 0, 0) scale(1);
+    opacity: 0.58;
+  }
+  50% {
+    transform: translate3d(-50%, 6px, 0) scale(1.09);
+    opacity: 0.86;
+  }
+}
+
+@keyframes rhapsodyOrbPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+
+.rhapsody-orb-stage {
+  animation: rhapsodyBreathe 8.5s ease-in-out infinite;
+  will-change: transform, opacity;
+  background: radial-gradient(
+      circle at 32% 38%,
+      rgba(229, 174, 152, 0.52) 0%,
+      rgba(164, 212, 198, 0.36) 44%,
+      rgba(189, 184, 224, 0.24) 70%,
+      transparent 100%
+    );
+}
+
+html.dark .rhapsody-orb-stage {
+  background: radial-gradient(
+      circle at 35% 35%,
+      rgba(121, 184, 255, 0.28) 0%,
+      rgba(92, 201, 167, 0.22) 45%,
+      rgba(198, 146, 232, 0.16) 72%,
+      transparent 100%
+    );
+}
+
+.rhapsody-orb-badge {
+  animation: rhapsodyOrbPulse 6s ease-in-out infinite;
+  background: radial-gradient(
+    circle at 30% 30%,
+    rgb(var(--color-accent) / 0.95),
+    rgb(var(--color-stock) / 0.85) 58%,
+    rgb(var(--color-ltx) / 0.9)
+  );
+}
+
+/* 細膩微擬物按壓回饋 */
+.tactile-press {
+  transition: transform 0.16s ease, box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.tactile-press:active {
+  transform: scale(0.96);
+}
+
+/* 風格二懸停香檳金邊框點亮 */
+html[data-style='velvet'] .velvet-card-hover:hover {
+  border-color: rgb(var(--color-gold) / 0.65);
+}
+
+/* 隱藏橫向膠囊捲動條 */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* 行動底部安全區域 */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}

@@ -1,0 +1,247 @@
+"""來源解析、補完鎖定保護、封面雙軌存放與下載查詢測試。"""
+
+from __future__ import annotations
+
+import io
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from eva.core.db import connect_db
+from eva.core.eva_writer import EvaWriter
+from eva.core.logger import EvaLogger
+from eva.core.settings import EvaSettings
+from eva.services.downloader import query_best_magnets, run_download
+from eva.services.enricher import run_enrich
+from eva.sources.base import EnrichResult, ParsedMagnet, ParsedMetadata
+from eva.sources.jav_pilot import build_enrich_result
+from eva.sources.javbus import parse_javbus_html
+
+REAL_DB_PATH = Path("/vol1/1000/Share/AGY/Eva/data/mv.db")
+
+
+def _extract_schema_sql() -> str:
+    src = connect_db(REAL_DB_PATH, read_only=True)
+    try:
+        parts = []
+        for t in ("table", "index", "view", "trigger"):
+            for (sql,) in src.execute(
+                """
+                SELECT sql FROM sqlite_master
+                WHERE type = ? AND sql IS NOT NULL
+                  AND name NOT LIKE 'sqlite_%'
+                  AND name NOT LIKE '%_fts_%'
+                ORDER BY name
+                """,
+                (t,),
+            ):
+                parts.append(sql + ";")
+        return "\n".join(parts)
+    finally:
+        src.close()
+
+
+class _FakeSource:
+    source_name = "jav_pilot"
+
+    def __init__(self, mapping: dict[str, EnrichResult]) -> None:
+        self.mapping = mapping
+
+    def fetch_by_code(self, canonical_code: str, *, fetch_magnets: bool = False) -> EnrichResult | None:
+        return self.mapping.get(canonical_code)
+
+
+def _make_settings(root: Path) -> EvaSettings:
+    avs = root / "AVS"
+    avs.mkdir(parents=True, exist_ok=True)
+    return EvaSettings(
+        env_file=None,
+        db_path=root / "mv.db",
+        backup_dir=root / "backups",
+        avs_root=avs,
+        avs_smb_unc=r"\\spa\JCD\AVS",
+        avs_macos_smb="smb://spa/JCD/AVS",
+        cover_dir=root / "covers",
+        thumb_cache_dir=root / "thumbs",
+        dedup_quarantine_dir=avs / ".eva_dedup_quarantine",
+        scan_alpha_only=True,
+        busy_timeout_ms=5000,
+        jav_pilot_base_url="http://127.0.0.1:1",
+        jav_pilot_env_path=None,
+        jav_pilot_username="",
+        jav_pilot_password="",
+        dl_env_path=None,
+        mcp_config_path=None,
+        aria2_rpc_url="http://127.0.0.1:6800/jsonrpc",
+        aria2_rpc_secret="tok1234",
+        aria2_download_dir="/downloads",
+        lite115_mcp_url="http://127.0.0.1:11510/mcp-server",
+        lite115_auth_header="Bearer abcdef",
+        lite115_save_dir_id="0",
+        request_delay_sec=0.0,
+    )
+
+
+class TestSourcesEnricherDownloader(unittest.TestCase):
+    def test_build_enrich_result_from_jav_pilot_payload(self) -> None:
+        res_item = {
+            "code": "ABF-129",
+            "title": "俺の従順ペット候補生 07",
+            "release_date": "2024-08-02",
+            "actors": ["鈴の家りん"],
+            "cover": {"url": "https://www.javbus.com/pics/thumb/ar0p.jpg"},
+            "sources": [
+                {
+                    "detail_url": "https://www.javbus.com/ABF-129",
+                    "details": {
+                        "directors": [{"label": "監督A"}],
+                        "makers": [{"label": "プレステージ"}],
+                        "series": [{"label": "俺の従順ペット候補生"}],
+                        "actors": [{"label": "鈴の家りん"}],
+                    },
+                    "images": [{"url": "https://www.javbus.com/pics/thumb/ar0p.jpg"}],
+                },
+                {
+                    "detail_url": "https://javdb.com/v/ZNXEPP",
+                    "details": {"rating": {"value": 4.28, "votes": 1333}},
+                    "images": [{"url": "https://c0.jdbstatic.com/covers/zn/ZNXEPP.jpg"}],
+                },
+            ],
+            "magnets": [
+                {
+                    "info_hash": "a" * 40,
+                    "magnet": "magnet:?xt=urn:btih:" + "a" * 40 + "&dn=ABF-129_LTX",
+                    "size": "8.5 GB",
+                }
+            ],
+        }
+        er = build_enrich_result("javbus", "ABF-129", [res_item])
+        self.assertEqual(er.metadata.maker, "プレステージ")
+        self.assertEqual(er.metadata.director, "監督A")
+        self.assertEqual(er.metadata.series, "俺の従順ペット候補生")
+        self.assertEqual(er.metadata.rating, 4.28)
+        self.assertEqual(er.metadata.votes, 1333)
+        self.assertEqual(er.metadata.cover_url, "https://c0.jdbstatic.com/covers/zn/ZNXEPP.jpg")
+        self.assertEqual(len(er.magnets), 1)
+        self.assertEqual(er.magnets[0].is_ltx, 1)
+        self.assertEqual(er.magnets[0].is_uncensored, 1)
+
+    def test_parse_javbus_html(self) -> None:
+        html = """
+        <html><body>
+        <h3>ABF-129 測試標題</h3>
+        <a class="bigImage" href="/pics/cover/ar0p_b.jpg"></a>
+        <p><span class="header">發行日期:</span> 2024-08-02</p>
+        <p><span class="header">導演:</span> <a href="/d/1">名導演</a></p>
+        <p><span class="header">製作商:</span> <a href="/m/1">Prestige</a></p>
+        <p><span class="header">系列:</span> <a href="/s/1">寵物系列</a></p>
+        <div class="star-name"><a href="/star/1">鈴の家りん</a></div>
+        </body></html>
+        """
+        meta = parse_javbus_html(html, "ABF-129", "https://www.javbus.com/ABF-129")
+        assert meta is not None
+        self.assertEqual(meta.title, "測試標題")
+        self.assertEqual(meta.release_date, "2024-08-02")
+        self.assertEqual(meta.director, "名導演")
+        self.assertEqual(meta.maker, "Prestige")
+        self.assertEqual(meta.series, "寵物系列")
+        self.assertEqual(meta.actors, ["鈴の家りん"])
+        self.assertEqual(meta.cover_url, "https://www.javbus.com/pics/cover/ar0p_b.jpg")
+
+    def test_enrich_metadata_lock_and_dual_cover_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            st = _make_settings(root)
+            conn = connect_db(st.db_path)
+            conn.executescript(_extract_schema_sql())
+            conn.execute(
+                "INSERT INTO storage_roots (root_code, display_name, nas_linux_path, is_active, is_legacy) VALUES ('JCD_AVS', 'JCD', ?, 1, 0)",
+                (str(st.avs_root),),
+            )
+            conn.commit()
+            jcd_id = int(conn.execute("SELECT root_id FROM storage_roots WHERE root_code='JCD_AVS'").fetchone()[0])
+            conn.close()
+
+            with EvaWriter(st.db_path) as w:
+                vid_stock, _ = w.find_or_create_coded_video("ABF-129", metadata_source="test")
+                w.upsert_media_file_and_location(
+                    video_id=vid_stock,
+                    storage_root_id=jcd_id,
+                    relative_path="A/ABF/ABF-129/ABF-129.mp4",
+                    size_bytes=1000,
+                )
+                vid_locked, _ = w.find_or_create_coded_video(
+                    "LOCK-001", title="人工鎖定標題", lock_metadata=True, metadata_source="manual"
+                )
+
+            fake_map = {
+                "ABF-129": EnrichResult(
+                    metadata=ParsedMetadata(
+                        source="javbus", raw_code="ABF-129", title="補齊標題",
+                        release_date="2024-08-02", maker="Prestige", actors=["鈴の家りん"],
+                        cover_url="https://example.com/abf129.jpg",
+                    ),
+                    magnets=[
+                        ParsedMagnet(
+                            info_hash="b" * 40,
+                            magnet_uri="magnet:?xt=urn:btih:" + "b" * 40 + "&dn=ABF-129_LTX",
+                            dn="ABF-129_LTX",
+                            size_text="9.0 GB",
+                            size_bytes=9_000_000_000,
+                            is_ltx=1,
+                            is_uncensored=1,
+                        )
+                    ],
+                ),
+                "LOCK-001": EnrichResult(
+                    metadata=ParsedMetadata(
+                        source="javbus", raw_code="LOCK-001", title="不得覆蓋",
+                        cover_url="https://example.com/lock001.jpg",
+                    )
+                ),
+            }
+
+            def fake_dl(client, url, dst_path, referer=None, min_bytes=5120):
+                dst_path.parent.mkdir(parents=True, exist_ok=True)
+                data = b"\xff\xd8\xff" + b"X" * 6000
+                dst_path.write_bytes(data)
+                return True, len(data), ".jpg"
+
+            buf = io.StringIO()
+            logger = EvaLogger(stream=buf)
+            with (
+                patch("eva.services.enricher.build_enrich_sources", return_value=[_FakeSource(fake_map)]),
+                patch("eva.services.enricher.download_and_validate_cover", side_effect=fake_dl),
+            ):
+                rep = run_enrich(st, logger, want_metadata=True, want_cover=True, only_missing_any=True)
+
+            self.assertEqual(rep.covers_downloaded, 2)
+            self.assertEqual(rep.skipped_locked, 1)
+            # 冷熱分離：無論在庫或無庫存，封面一律寫入本機 EVA_COVERS (settings.cover_dir)，絕不寫入 SPA JCD_AVS
+            self.assertTrue((st.cover_dir / "A/ABF/ABF-129/ABF-129-cover.jpg").exists())
+            self.assertTrue((st.cover_dir / "L/LOCK/LOCK-001/LOCK-001-cover.jpg").exists())
+            self.assertFalse((st.avs_root / "A/ABF/ABF-129/ABF-129-cover.jpg").exists())
+
+            conn = connect_db(st.db_path, read_only=True)
+            try:
+                r1 = conn.execute("SELECT title, maker FROM videos WHERE video_id=?", (vid_stock,)).fetchone()
+                self.assertEqual(r1["title"], "補齊標題")
+                self.assertEqual(r1["maker"], "Prestige")
+                r2 = conn.execute("SELECT title FROM videos WHERE video_id=?", (vid_locked,)).fetchone()
+                self.assertEqual(r2["title"], "人工鎖定標題")
+            finally:
+                conn.close()
+
+            # 驗證 magnet 與 download --dry-run
+            buf2 = io.StringIO()
+            log2 = EvaLogger(stream=buf2)
+            self.assertEqual(query_best_magnets(st, log2, "id:ABF-129"), 0)
+            self.assertIn("庫存=在庫", buf2.getvalue())
+            self.assertIn("LTX=Yes", buf2.getvalue())
+            self.assertEqual(run_download(st, log2, "id:ABF-129", "115lite", dry_run=True), 0)
+            self.assertEqual(run_download(st, log2, "id:ABF-129", "aria2", dry_run=True), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

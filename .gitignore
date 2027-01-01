@@ -221,3 +221,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project Eva runtime data, backups, logs and viewer exports
+data/
+backups/
+logs/
+dist-viewer/
+*.db
+*.db-shm
+*.db-wal
+web-react/node_modules/
+web-react/dist/
+.DS_Store

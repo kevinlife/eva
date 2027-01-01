@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="zh-Hant"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>小姐姐狂想曲 · Velvet Cinema Atelier</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@500;600;700&amp;family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-secondary-fixed": "#271900",
+            "secondary-container": "#5d4209",
+            "inverse-surface": "#e7e1e6",
+            "inverse-primary": "#ae2e3d",
+            "on-secondary-container": "#d6af6e",
+            "on-primary-fixed-variant": "#8d1328",
+            "tertiary-fixed": "#85f7d5",
+            "on-tertiary-fixed-variant": "#005140",
+            "surface": "#151317",
+            "primary-fixed-dim": "#ffb3b4",
+            "primary-container": "#f1606b",
+            "inverse-on-surface": "#322f34",
+            "on-primary-fixed": "#40000a",
+            "error": "#ffb4ab",
+            "outline": "#a78a8a",
+            "surface-container-highest": "#373438",
+            "on-tertiary-fixed": "#002018",
+            "surface-bright": "#3b383d",
+            "outline-variant": "#584141",
+            "surface-container-low": "#1d1b1f",
+            "error-container": "#93000a",
+            "surface-dim": "#151317",
+            "on-primary": "#680017",
+            "tertiary-container": "#22a385",
+            "secondary": "#e9c17d",
+            "on-secondary-fixed-variant": "#5d4209",
+            "background": "#151317",
+            "on-primary-container": "#5b0013",
+            "surface-tint": "#ffb3b4",
+            "on-error-container": "#ffdad6",
+            "secondary-fixed-dim": "#e9c17d",
+            "primary": "#ffb3b4",
+            "surface-container-high": "#2c292d",
+            "surface-container-lowest": "#0f0d11",
+            "surface-container": "#211f23",
+            "on-secondary": "#422c00",
+            "tertiary": "#67daba",
+            "on-tertiary-container": "#003025",
+            "surface-variant": "#373438",
+            "tertiary-fixed-dim": "#67daba",
+            "on-tertiary": "#00382b",
+            "secondary-fixed": "#ffdea9",
+            "on-surface": "#e7e1e6",
+            "on-background": "#e7e1e6",
+            "on-surface-variant": "#dfbfbf",
+            "on-error": "#690005",
+            "primary-fixed": "#ffdada"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1.25rem",
+            "space-md": "1rem",
+            "space-lg": "1.5rem",
+            "space-sm": "0.5rem",
+            "space-xl": "2.5rem",
+            "space-xs": "0.25rem",
+            "margin": "2rem"
+          },
+          "fontFamily": {
+            "label-lg": ["\"Inter, Noto Sans TC, sans-serif\""],
+            "label-mono-sm": ["\"JetBrains Mono, monospace\""],
+            "display-lg": ["\"Playfair Display, Noto Serif TC, serif\""],
+            "headline-lg": ["\"Playfair Display, Noto Serif TC, serif\""],
+            "headline-sm": ["\"Inter, Noto Sans TC, sans-serif\""],
+            "body-md": ["\"Inter, Noto Sans TC, sans-serif\""],
+            "label-mono": ["\"JetBrains Mono, monospace\""],
+            "body-sm": ["\"Inter, Noto Sans TC, sans-serif\""],
+            "display-lg-mobile": ["\"Playfair Display, Noto Serif TC, serif\""],
+            "headline-md": ["\"Playfair Display, Noto Serif TC, serif\""],
+            "body-lg": ["\"Inter, Noto Sans TC, sans-serif\""]
+          },
+          "fontSize": {
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "label-mono-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.03em", "fontWeight": "400" }],
+            "display-lg": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+            "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.015em", "fontWeight": "500" }],
+            "headline-sm": ["18px", { "lineHeight": "26px", "letterSpacing": "-0.005em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-mono": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "display-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.015em", "fontWeight": "600" }],
+            "headline-md": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "500" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #151317;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #373438;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #584141;
+    }
+  </style>
+</head>
+<body class="bg-surface-container-lowest text-on-surface antialiased min-h-screen flex flex-col selection:bg-secondary/30 selection:text-on-surface">
+<!-- 1. Sticky Frosted Editorial Header -->
+<header class="bg-surface/80 dark:bg-surface/80 backdrop-blur-md docked full-width sticky top-0 z-40 border-b border-outline-variant dark:border-outline-variant">
+<div class="flex justify-between items-center w-full max-w-[1320px] mx-auto px-8 py-3">
+<!-- Left: Brand Lockup -->
+<div class="flex items-center gap-3">
+<div class="w-9 h-9 rounded-lg bg-surface-container border border-outline-variant flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[20px]">movie_filter</span>
+</div>
+<div class="flex flex-col">
+<span class="font-headline-md text-headline-md font-semibold text-on-surface dark:text-on-surface tracking-tight leading-none">小姐姐狂想曲</span>
+<span class="font-label-mono-sm text-label-mono-sm text-on-surface-variant mt-1">EVA ARCHIVE · 15,354 WORKS</span>
+</div>
+</div>
+<!-- Center: Navigation Tabs -->
+<nav aria-label="Primary Navigation" class="hidden md:flex items-center gap-8">
+<a class="text-on-surface dark:text-on-surface border-b-2 border-secondary dark:border-secondary pb-1 font-label-lg text-label-lg hover:text-secondary dark:hover:text-secondary transition-colors duration-200" href="#">影片檢索</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant pb-1 font-label-lg text-label-lg hover:text-secondary dark:hover:text-secondary transition-colors duration-200" href="#">舊路徑反查</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant pb-1 font-label-lg text-label-lg hover:text-secondary dark:hover:text-secondary transition-colors duration-200" href="#">待識別轉正</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant pb-1 font-label-lg text-label-lg hover:text-secondary dark:hover:text-secondary transition-colors duration-200" href="#">系統維運</a>
+</nav>
+<!-- Right: Path Mode, Icon Actions & Primary CTA -->
+<div class="flex items-center gap-3">
+<div class="hidden xl:flex items-center bg-surface-container-low border border-outline-variant rounded-lg p-0.5">
+<button class="px-2.5 py-1 rounded text-on-surface bg-surface-container-high font-label-mono-sm text-label-mono-sm transition-colors" type="button">Linux</button>
+<button class="px-2.5 py-1 rounded text-on-surface-variant hover:text-on-surface font-label-mono-sm text-label-mono-sm transition-colors" type="button">SMB UNC</button>
+<button class="px-2.5 py-1 rounded text-on-surface-variant hover:text-on-surface font-label-mono-sm text-label-mono-sm transition-colors" type="button">macOS</button>
+</div>
+<button class="w-9 h-9 rounded-lg border border-outline-variant bg-surface-container-low hover:border-secondary text-on-surface-variant hover:text-secondary flex items-center justify-center transition-colors duration-200" title="Storage Pools" type="button">
+<span class="material-symbols-outlined text-[18px]">folder_open</span>
+</button>
+<button class="w-9 h-9 rounded-lg border border-outline-variant bg-surface-container-low hover:border-secondary text-on-surface-variant hover:text-secondary flex items-center justify-center transition-colors duration-200" title="Toggle Theme" type="button">
+<span class="material-symbols-outlined text-[18px]">contrast</span>
+</button>
+<button class="bg-primary-container text-on-primary-container hover:opacity-90 active:scale-95 transition-all duration-150 px-4 py-2 rounded-lg font-label-lg text-label-lg flex items-center gap-1.5" type="button">
+<span class="material-symbols-outlined text-[18px]">radar</span>
+<span>掃描入庫</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Main Stage -->
+<main class="flex-1 w-full max-w-[1320px] mx-auto px-8 py-6 space-y-6">
+<!-- 2. Precision Command Search & Facet Bar -->
+<section aria-label="Search and Filters" class="space-y-3">
+<!-- Architectural Search Bar -->
+<div class="relative flex items-center bg-surface-container-low border border-outline-variant focus-within:border-secondary rounded-xl px-4 py-3 transition-colors duration-200">
+<span class="material-symbols-outlined text-on-surface-variant text-[20px] mr-3">search</span>
+<input class="w-full bg-transparent border-none focus:ring-0 p-0 text-on-surface placeholder:text-on-surface-variant/60 font-body-lg text-body-lg" id="archive-search" placeholder="搜尋番號、片名、演員、廠牌或貼上 NAS 路徑 / 磁力連結..." type="text" value="SNOS-535"/>
+<div class="flex items-center gap-2.5 ml-3 shrink-0">
+<span class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-tertiary/10 border border-tertiary/30 text-tertiary font-label-mono-sm text-label-mono-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+            FTS5 精確番號識別
+          </span>
+<kbd class="px-2 py-0.5 rounded bg-surface-container border border-outline-variant text-on-surface-variant font-label-mono-sm text-label-mono-sm">/</kbd>
+</div>
+</div>
+<!-- Structured Filter Ribbon -->
+<div class="flex flex-wrap items-center justify-between gap-3 bg-surface-container-low/60 border border-outline-variant rounded-xl px-4 py-2.5">
+<div class="flex flex-wrap items-center gap-4">
+<!-- Stock Filter Segmented Control -->
+<div class="flex items-center bg-surface-container border border-outline-variant rounded-lg p-0.5">
+<button class="px-3 py-1 rounded text-on-surface bg-surface-container-high font-label-lg text-label-lg" type="button">All</button>
+<button class="px-3 py-1 rounded text-on-surface-variant hover:text-on-surface font-label-lg text-label-lg" type="button">In-Stock</button>
+<button class="px-3 py-1 rounded text-on-surface-variant hover:text-on-surface font-label-lg text-label-lg" type="button">Magnet</button>
+<button class="px-3 py-1 rounded text-on-surface-variant hover:text-on-surface font-label-lg text-label-lg" type="button">Both</button>
+</div>
+<!-- Quality Checkboxes -->
+<div class="flex items-center gap-4 border-l border-outline-variant pl-4">
+<label class="inline-flex items-center gap-2 cursor-pointer">
+<input checked="" class="rounded border-outline-variant bg-surface-container text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-label-mono text-label-mono text-on-surface">4K</span>
+</label>
+<label class="inline-flex items-center gap-2 cursor-pointer">
+<input class="rounded border-outline-variant bg-surface-container text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-label-mono text-label-mono text-on-surface-variant">_C 中字</span>
+</label>
+<label class="inline-flex items-center gap-2 cursor-pointer">
+<input checked="" class="rounded border-outline-variant bg-surface-container text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-label-mono text-label-mono text-secondary">_LTX 清晰無碼</span>
+</label>
+</div>
+</div>
+<div class="flex flex-wrap items-center gap-3">
+<!-- Date Range -->
+<div class="hidden lg:flex items-center gap-2 bg-surface-container border border-outline-variant rounded-lg px-2.5 py-1">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">calendar_today</span>
+<span class="font-label-mono-sm text-label-mono-sm text-on-surface-variant">2023-01</span>
+<span class="text-on-surface-variant">→</span>
+<span class="font-label-mono-sm text-label-mono-sm text-on-surface">2025-02</span>
+</div>
+<!-- Sort Dropdown -->
+<div class="flex items-center gap-1.5 bg-surface-container border border-outline-variant rounded-lg px-3 py-1.5 cursor-pointer hover:border-secondary transition-colors">
+<span class="font-body-sm text-body-sm text-on-surface-variant">排序:</span>
+<span class="font-label-lg text-label-lg text-on-surface">發行日期 (新→舊)</span>
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">expand_more</span>
+</div>
+<!-- Grid / Compact Table View Toggle -->
+<div class="flex items-center bg-surface-container border border-outline-variant rounded-lg p-0.5">
+<button class="p-1.5 rounded bg-surface-container-high text-secondary" title="Grid View" type="button">
+<span class="material-symbols-outlined text-[18px]">grid_view</span>
+</button>
+<button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface" title="Compact Table View" type="button">
+<span class="material-symbols-outlined text-[18px]">table_rows</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+<!-- 3. Curated Cinema Poster Grid (4 Columns on Desktop) -->
+<section aria-label="Cinema Archive Grid">
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+<!-- Card 1: SNOS-535 (Featured / Selected with Hover Action Bar) -->
+<article class="group relative bg-surface-container-low border border-secondary/70 rounded-xl overflow-hidden transition-all duration-200 hover:bg-surface-container cursor-pointer">
+<div class="relative aspect-[16/10] w-full overflow-hidden bg-surface-container">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="An atmospheric 35mm cinema still from a boutique Japanese art-house film, set inside a dimly lit Tokyo vinyl listening bar at midnight. Warm tungsten lamps cast golden highlights across polished dark mahogany wood and velvet seating, with subtle film grain and deep obsidian shadows matching a nocturnal editorial archive aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCNTRb0LjN35DrURDI1yD2W0657mgWwoB-ZGuqQZduRVrV3zmFimBT8PdwINO1vviYT0rOJT0gOhPAS92uKAR0a1diHjRxTswx8-7RjQmQtWERFigSJ9R8RHWHpxyN_CVEsHE5V3xVVH4RQdkDFLH-cihrSCQjxCypwxEPgVPYOrMVNVlCxlET7GQ7y0qCJa5TJFtsFna9nGayDbd6n7QDYO8DE4qpVAyB_bQCNDMalVzTH-V_yuQ_--g0AWinE7w"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/90 via-transparent to-surface-container-lowest/40"></div>
+<span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-surface-container-lowest/85 backdrop-blur-sm border border-outline-variant font-label-mono text-label-mono text-on-surface">SNOS-535</span>
+<span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-surface-container-lowest/85 backdrop-blur-sm border border-secondary/40 font-label-mono-sm text-label-mono-sm text-secondary">★ 4.56</span>
+<!-- Featured Hover Action Bar -->
+<div class="absolute inset-x-2.5 bottom-2.5 flex items-center justify-between gap-1.5 bg-surface-container-lowest/90 backdrop-blur-md border border-outline-variant rounded-lg p-1.5">
+<button class="flex-1 py-1 rounded bg-surface-container-high hover:bg-secondary/20 text-on-surface font-body-sm text-body-sm transition-colors" type="button">詳情</button>
+<button class="flex-1 py-1 rounded hover:bg-surface-container-high text-secondary font-body-sm text-body-sm transition-colors" onclick="copyToast('已複製 SNOS-535 最佳磁力連結')" type="button">複製磁力</button>
+<button class="flex-1 py-1 rounded hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface font-body-sm text-body-sm transition-colors" onclick="copyToast('已複製 NAS 實體路徑')" type="button">複製路徑</button>
+</div>
+</div>
+<div class="p-4 space-y-2.5">
+<div class="flex flex-wrap items-center gap-1.5">
+<span class="px-2 py-0.5 rounded-lg bg-tertiary/15 border border-tertiary/40 text-tertiary font-label-mono-sm text-label-mono-sm">NAS In-Stock</span>
+<span class="px-2 py-0.5 rounded-lg bg-secondary/10 border border-secondary/40 text-secondary font-label-mono-sm text-label-mono-sm">_LTX</span>
+<span class="px-2 py-0.5 rounded-lg bg-surface-container border border-outline-variant text-on-surface-variant font-label-mono-sm text-label-mono-sm">4K</span>
+</div>
+<h3 class="font-body-md text-body-md font-medium text-on-surface line-clamp-2 leading-snug">
+              午後三時的靜謐迴廊：專屬典藏版高畫質修復紀錄
+            </h3>
+<div class="flex flex-wrap items-center gap-1.5">
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-secondary font-body-sm text-body-sm transition-colors">三上悠亞</span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-secondary font-body-sm text-body-sm transition-colors">S1 NO.1 STYLE</span>
+</div>
+<div class="pt-2 border-t border-outline-variant flex items-center justify-between text-on-surface-variant font-label-mono-sm text-label-mono-sm">
+<span>JCD_AVS · 10.45 GB</span>
+<span>2024-11-12</span>
+</div>
+</div>
+</article>
+<!-- Card 2: SDMM-251 -->
+<article class="group relative bg-surface-container-low border border-outline-variant hover:border-secondary/60 rounded-xl overflow-hidden transition-all duration-200 hover:bg-surface-container cursor-pointer">
+<div class="relative aspect-[16/10] w-full overflow-hidden bg-surface-container">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="A moody editorial film frame of a rain-slicked neon alley in Shinjuku at night, viewed through a vintage car windshield. Soft amber and crimson reflections shimmer across dark asphalt, evoking a Criterion Collection nocturnal aesthetic with rich espresso shadows and champagne gold highlights." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDLpc7vL0DN2UmnHhADDGpMTSYvuYMvQ2hdAhJZ3WtLDCrfyCGzkPzP-24FgCu-bnyZTfY7a4M1yoWcOdceppnqmGCFjLG4hoLARPNQBYQxQgeTOokiXL31RosW9ARuBUyqRkKqOZPpAiEnJC40nY6ST8WXvMNTIixk4rY74DhT4lSQsd7xkIjVd2C6dv74sCMlxL-a5NTGfCH0ut_68I1_Cupy5LZFKsS9cFbvug1Q-JFDI9uRXe1nSs_QzDCZzQ"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/80 via-transparent to-surface-container-lowest/40"></div>
+<span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-surface-container-lowest/85 backdrop-blur-sm border border-outline-variant font-label-mono text-label-mono text-on-surface">SDMM-251</span>
+<span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-surface-container-lowest/85 backdrop-blur-sm border border-secondary/40 font-label-mono-sm text-label-mono-sm text-secondary">★ 4.42</span>
+</div>
+<div class="p-4 space-y-2.5">
+<div class="flex flex-wrap items-center gap-1.5">
+<span class="px-2 py-0.5 rounded-lg bg-tertiary/15 border border-tertiary/40 text-tertiary font-label-mono-sm text-label-mono-sm">NAS In-Stock</span>
+<span class="px-2 py-0.5 rounded-lg bg-surface-container border border-outline-variant text-on-surface-variant font-label-mono-sm text-label-mono-sm">_C 中字</span>
+</div>
+<h3 class="font-body-md text-body-md font-medium text-on-surface line-clamp-2 leading-snug">
+              魔鏡號特別企劃：涉谷夜雨中的雙重奏實驗室
+            </h3>
+<div class="flex flex-wrap items-center gap-1.5">
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-secondary font-body-sm text-body-sm transition-colors">石川澪</span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-secondary font-body-sm text-body-sm transition-colors">SOD Create</span>
+</div>
+<div class="pt-2 border-t border-outline-variant flex items-center justify-between text-on-surface-variant font-label-mono-sm text-label-mono-sm">
+<span>CSD_VOL02 · 8.12 GB</span>
+<span>2024-10-28</span>
+</div>
+</div>
+</article>
+<!-- Card 3: ABP-003 -->
+<article class="group relative bg-surface-container-low border border-outline-variant hover:border-secondary/60 rounded-xl overflow-hidden transition-all duration-200 hover:bg-surface-container cursor-pointer">
+<div class="relative aspect-[16/10] w-full overflow-hidden bg-surface-container">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="An intimate 35mm cinema still inside a minimalist Kyoto ryokan with sliding shoji paper screens and tatami mats. Soft diffused morning light filters through rice paper, creating warm ivory tones balanced against deep charcoal shadows and subtle antique gold accents." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBDQmjgSQXpv7_Qhnf5jWLVttUtsKIXSqohfFLWt8D1dykMuKu6ayV6MGQGrRy2d1r8yxDezww_tRaVC2agKRKgcGK8EJyRrmJTvPAuwstt3Nw1IiyFVbwe1pIeEtXJYhL5P8rameUP0vmwI0dLdjmt4NN3jUfTwB744J0BV5W5O1IUD76E09zRMfMyu5zxV9EjRvIXeBdNB-AoQyDLJxL5cSbWEW0ygOVUmGQBw2S9TEaSTpy4GK-HrZq7fsbvjQ"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/80 via-transparent to-surface-container-lowest/40"></div>
+<span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-surface-container-lowest/85 backdrop-blur-sm border border-outline-variant font-label-mono text-label-mono text-on-surface">ABP-003</span>
+<span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-surface-container-lowest/85 backdrop-blur-sm border border-secondary/40 font-label-mono-sm text-label-mono-sm text-secondary">★ 4.71</span>
+</div>
+<div class="p-4 space-y-2.5">
+<div class="flex flex-wrap items-center gap-1.5">
+<span class="px-2 py-0.5 rounded-lg bg-tertiary/15 border border-tertiary/40 text-tertiary font-label-mono-sm text-label-mono-sm">NAS In-Stock</span>
+<span class="px-2 py-0.5 rounded-lg bg-secondary/10 border border-secondary/40 text-secondary font-label-mono-sm text-label-mono-sm">_LTX</span>
+</div>
+<h3 class="font-body-md text-body-md font-medium text-on-surface line-clamp-2 leading-snug">
+              絕對的美少女：京都溫泉旅宿的晨間光影詩篇
+            </h3>
+<div class="flex flex-wrap items-center gap-1.5">
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-secondary font-body-sm text-body-sm transition-colors">涼森玲夢</span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-secondary font-body-sm text-body-sm transition-colors">Prestige</span>
+</div>
+<div class="pt-2 border-t border-outline-variant flex items-center justify-between text-on-surface-variant font-label-mono-sm text-label-mono-sm">
+<span>JCD_AVS · 6.84 GB</span>
+<span>2024-09-15</span>
+</div>
+</div>
+</article>
+<!-- Card 4: IPZZ-142 -->
+<article class="group relative bg-surface-container-low border border-outline-variant hover:border-secondary/60 rounded-xl overflow-hidden transition-all duration-200 hover:bg-surface-container cursor-pointer">
+<div class="relative aspect-[16/10] w-full overflow-hidden bg-surface-container">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="A theatrical wide-angle film still of an empty private screening room with plush crimson velvet seats and a glowing projector beam cutting through dark dusty air. The color palette blends deep obsidian charcoal, vermilion rose, and antique champagne gold." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBNbKJGYgH6xKif4_p6XQtd34Yxq8dyOEMHq4QpoK_tH5oa5nUaBS3bWYy9gL5Pam0k4r3L-OrT-6vsj-9_OAcIxpClz85IXuwRv8ojCD7LrtE7Wgg-1ES7Mtg6CwTlLYuzh0iO7RQ6TVSVwbSMAYsYp-i2U_vgr956X2tfkGmcgfMw70U22dLv_vwwyk3YLkCpiSKupRuYsokR7WVh1kc7u648V49exL0A_sBwzMVae7Zx-FR-5Z_pB8JrarK-SQ"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/80 via-transparent to-surface-container-lowest/40"></div>
+<span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-surface-container-lowest/85 backdrop-blur-sm border border-outline-variant font-label-mono text-label-mono text-on-surface">IPZZ-142</span>
+<span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-surface-container-lowest/85 backdrop-blur-sm border border-secondary/40 font-label-mono-sm text-label-mono-sm text-secondary">★ 4.38</span>
+</div>
+<div class="p-4 space-y-2.5">
+<div class="flex flex-wrap items-center gap-1.5">
+<span class="px-2 py-0.5 rounded-lg bg-tertiary/15 border border-tertiary/40 text-tertiary font-label-mono-sm text-label-mono-sm">NAS In-Stock</span>
+<span class="px-2 py-0.5 rounded-lg bg-surface-container border border-outline-variant text-on-surface-variant font-label-mono-sm text-label-mono-sm">4K</span>
+</div>
+<h3 class="font-body-md text-body-md font-medium text-on-surface line-clamp-2 leading-snug">
+              終電後的私人放映室：絲絨座椅上的低語
+            </h3>
+<div class="flex flex-wrap items-center gap-1.5">
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-secondary font-body-sm text-body-sm transition-colors">桃乃木香奈</span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-secondary font-body-sm text-body-sm transition-colors">IdeaPocket</span>
+</div>
+<div class="pt-2 border-t border-outline-variant flex items-center justify-between text-on-surface-variant font-label-mono-sm text-label-mono-sm">
+<span>EVA_COVERS · 11.20 GB</span>
+<span>2024-08-22</span>
+</div>
+</div>
+</article>
+<!-- Card 5: SONE-089 -->
+<article class="group relative bg-surface-container-low border border-outline-variant hover:border-secondary/60 rounded-xl overflow-hidden transition-all duration-200 hover:bg-surface-container cursor-pointer">
+<div class="relative aspect-[16/10] w-full overflow-hidden bg-surface-container">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="A serene nocturnal film frame of a glass conservatory overlooking Tokyo bay at dusk. Cool twilight blues contrast with warm interior brass sconces, creating an editorial boutique cinema mood with crisp shadows and refined grain." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAZI5XeAoMASsg5BOfBQwZdSp-DZ_Xnuh8NhFGjZbeihtg0b7OEai158SMMlogyF53Ix394BsFKXn9PCYgLwG_RfAJgq3y9Qp-B6tEN_4WPHb2dM18GmGBBaTYC5rBtFYV7EI3_qfaoDRy16-rorzsdY4FzJKfSaX88swXv0o7EdtOXQ1Jb0ZsQEK6BX5XTNqJbtT5Zccn2hJTGdgal1vi9btbJq01JXlaPJZPw95-Cfa6v8G34TS6GM5F11fAErw"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/80 via-transparent to-surface-container-lowest/40"></div>
+<span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-surface-container-lowest/85 backdrop-blur-sm border border-outline-variant font-label-mono text-label-mono text-on-surface">SONE-089</span>
+<span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-surface-container-lowest/85 backdrop-blur-sm border border-secondary/40 font-label-mono-sm text-label-mono-sm text-secondary">★ 4.64</span>
+</div>
+<div class="p-4 space-y-2.5">
+<div class="flex flex-wrap items-center gap-1.5">
+<span class="px-2 py-0.5 rounded-lg bg-tertiary/15 border border-tertiary/40 text-tertiary font-label-mono-sm text-label-mono-sm">NAS In-Stock</span>
+<span class="px-2 py-0.5 rounded-lg bg-secondary/10 border border-secondary/40 text-secondary font-label-mono-sm text-label-mono-sm">_LTX</span>
+<span class="px-2 py-0.5 rounded-lg bg-surface-container border border-outline-variant text-on-surface-variant font-label-mono-sm text-label-mono-sm">_C 中字</span>
+</div>
+<h3 class="font-body-md text-body-md font-medium text-on-surface line-clamp-2 leading-snug">
+              東京灣暮色溫室：雙機位杜比全景聲典藏版
+            </h3>
+<div class="flex flex-wrap items-center gap-1.5">
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-secondary font-body-sm text-body-sm transition-colors">河北彩伽</span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-secondary font-body-sm text-body-sm transition-colors">S1 NO.1 STYLE</span>
+</div>
+<div class="pt-2 border-t border-outline-variant flex items-center justify-between text-on-surface-variant font-label-mono-sm text-label-mono-sm">
+<span>JCD_AVS · 9.60 GB</span>
+<span>2024-08-05</span>
+</div>
+</div>
+</article>
+<!-- Card 6: MIDV-612 -->
+<article class="group relative bg-surface-container-low border border-outline-variant hover:border-secondary/60 rounded-xl overflow-hidden transition-all duration-200 hover:bg-surface-container cursor-pointer">
+<div class="relative aspect-[16/10] w-full overflow-hidden bg-surface-container">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="A classic 35mm cinema still of a vintage record shop in Shimokitazawa filled with wooden crates of vinyl sleeves and warm incandescent pendant lights. The palette features smoked espresso browns, warm ivory highlights, and subtle gold lettering." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBr4jWEuVNE3SJ3cMQHKz5ZBUjevgze5H_XYfbFubON34On29sENGuKjQDOh0dIi0Swh6Iw3ryvU6OJpPl_18VPqplFpqjKcVaDeTGdhen05F-5gfO4Y6hEyEvmexSpQVhbxGKNj7SJr1izYaBSo1Ycf1xBi7PYbu6nCfUs3Am-CuzBoZ8Zuwhx-tH6xzyXkdByq5dhQgqHnc8_dWAXnAdfHOwinBpjTZ9mDS3ocunN5kslDmSvRNaDln4Es49fzw"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/80 via-transparent to-surface-container-lowest/40"></div>
+<span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-surface-container-lowest/85 backdrop-blur-sm border border-outline-variant font-label-mono text-label-mono text-on-surface">MIDV-612</span>
+<span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-surface-container-lowest/85 backdrop-blur-sm border border-secondary/40 font-label-mono-sm text-label-mono-sm text-secondary">★ 4.29</span>
+</div>
+<div class="p-4 space-y-2.5">
+<div class="flex flex-wrap items-center gap-1.5">
+<span class="px-2 py-0.5 rounded-lg bg-tertiary/15 border border-tertiary/40 text-tertiary font-label-mono-sm text-label-mono-sm">NAS In-Stock</span>
+<span class="px-2 py-0.5 rounded-lg bg-surface-container border border-outline-variant text-on-surface-variant font-label-mono-sm text-label-mono-sm">_C 中字</span>
+</div>
+<h3 class="font-body-md text-body-md font-medium text-on-surface line-clamp-2 leading-snug">
+              下北澤黑膠唱片行：夏夜裡的類比聲響紀錄
+            </h3>
+<div class="flex flex-wrap items-center gap-1.5">
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-secondary font-body-sm text-body-sm transition-colors">高橋聖子</span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-secondary font-body-sm text-body-sm transition-colors">MOODYZ</span>
+</div>
+<div class="pt-2 border-t border-outline-variant flex items-center justify-between text-on-surface-variant font-label-mono-sm text-label-mono-sm">
+<span>CSD_VOL02 · 7.35 GB</span>
+<span>2024-07-19</span>
+</div>
+</div>
+</article>
+<!-- Card 7: SSIS-904 -->
+<article class="group relative bg-surface-container-low border border-outline-variant hover:border-secondary/60 rounded-xl overflow-hidden transition-all duration-200 hover:bg-surface-container cursor-pointer">
+<div class="relative aspect-[16/10] w-full overflow-hidden bg-surface-container">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="An atmospheric architectural film still of a concrete brutalist art gallery in Naoshima illuminated by a single overhead skylight. Deep obsidian shadows contrast with soft warm ivory light, evoking a curated boutique cinema archive." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDHjqvTgkubYn289Cm_ZYBrp7FEtYR_ZdjXoZq7kQpHjULBHIx3qs-ZF7prBZDTHp-tlD84d-srk1ow-TESQ_66wZsaYZP-KZQiO-UGgF7Rj62IcZ90OQ8j__oEMhCY4S75N5ydaqtsXdBZsxbq7af1rIaKlqH-B80mLniIu6FUuFK7G2mwUiaU7tg-iD_LVj1yDAwTKtKhegfCLTTcKxl0w-oibNNkSjA2TQuqJkzfGXuacp0i9v_z4mNcPwkpZw"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/80 via-transparent to-surface-container-lowest/40"></div>
+<span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-surface-container-lowest/85 backdrop-blur-sm border border-outline-variant font-label-mono text-label-mono text-on-surface">SSIS-904</span>
+<span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-surface-container-lowest/85 backdrop-blur-sm border border-secondary/40 font-label-mono-sm text-label-mono-sm text-secondary">★ 4.51</span>
+</div>
+<div class="p-4 space-y-2.5">
+<div class="flex flex-wrap items-center gap-1.5">
+<span class="px-2 py-0.5 rounded-lg bg-tertiary/15 border border-tertiary/40 text-tertiary font-label-mono-sm text-label-mono-sm">NAS In-Stock</span>
+<span class="px-2 py-0.5 rounded-lg bg-surface-container border border-outline-variant text-on-surface-variant font-label-mono-sm text-label-mono-sm">4K</span>
+</div>
+<h3 class="font-body-md text-body-md font-medium text-on-surface line-clamp-2 leading-snug">
+              直島清水模美術館：極簡空間的雙人獨白
+            </h3>
+<div class="flex flex-wrap items-center gap-1.5">
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-secondary font-body-sm text-body-sm transition-colors">楓富愛</span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-secondary font-body-sm text-body-sm transition-colors">S1 NO.1 STYLE</span>
+</div>
+<div class="pt-2 border-t border-outline-variant flex items-center justify-between text-on-surface-variant font-label-mono-sm text-label-mono-sm">
+<span>JCD_AVS · 12.10 GB</span>
+<span>2024-06-30</span>
+</div>
+</div>
+</article>
+<!-- Card 8: JUQ-518 -->
+<article class="group relative bg-surface-container-low border border-outline-variant hover:border-secondary/60 rounded-xl overflow-hidden transition-all duration-200 hover:bg-surface-container cursor-pointer">
+<div class="relative aspect-[16/10] w-full overflow-hidden bg-surface-container">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="A refined 35mm film still of a quiet jazz lounge in Ginza with dark leather booths, crystal glassware, and warm candlelit tables. Deep velvet obsidian tones and antique champagne gold reflections create an intimate nocturnal atmosphere." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAChvUerlgIlyUwscstqj6-Con5XpPTe8jzCxUVDedZGrziBIE0LMVYZnvDYVvK3SoCkNLGq2YDS6Qh_6nOyLb3PjyfPZ0l8W9O7Gjiqs_Kd11lwVRBGPmr8BCuLj932sasJ3BcP-g0IJkoJEBGmW6taGux6R7iKKO4yAqU6MhYK1Xf35h5y-eeKTcjBwAW10g-yIZHCimEQcqXGKucj4HFEKGePozaez3Yzx2vzsg307qb7dZddq7M3N-qx8sn1w"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/80 via-transparent to-surface-container-lowest/40"></div>
+<span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-surface-container-lowest/85 backdrop-blur-sm border border-outline-variant font-label-mono text-label-mono text-on-surface">JUQ-518</span>
+<span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-surface-container-lowest/85 backdrop-blur-sm border border-secondary/40 font-label-mono-sm text-label-mono-sm text-secondary">★ 4.49</span>
+</div>
+<div class="p-4 space-y-2.5">
+<div class="flex flex-wrap items-center gap-1.5">
+<span class="px-2 py-0.5 rounded-lg bg-tertiary/15 border border-tertiary/40 text-tertiary font-label-mono-sm text-label-mono-sm">NAS In-Stock</span>
+<span class="px-2 py-0.5 rounded-lg bg-secondary/10 border border-secondary/40 text-secondary font-label-mono-sm text-label-mono-sm">_LTX</span>
+</div>
+<h3 class="font-body-md text-body-md font-medium text-on-surface line-clamp-2 leading-snug">
+              銀座爵士酒廊：午夜十二點後的琥珀色時光
+            </h3>
+<div class="flex flex-wrap items-center gap-1.5">
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-secondary font-body-sm text-body-sm transition-colors">白石茉莉奈</span>
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant hover:text-secondary font-body-sm text-body-sm transition-colors">Madonna</span>
+</div>
+<div class="pt-2 border-t border-outline-variant flex items-center justify-between text-on-surface-variant font-label-mono-sm text-label-mono-sm">
+<span>EVA_COVERS · 8.92 GB</span>
+<span>2024-06-11</span>
+</div>
+</div>
+</article>
+</div>
+</section>
+</main>
+<!-- 4. Right Inspection Drawer Overlay (Partially Open Preview) -->
+<aside class="fixed top-[61px] right-0 bottom-[53px] w-full max-w-[440px] bg-surface-container border-l border-outline-variant z-30 flex flex-col overflow-hidden" id="inspection-drawer">
+<!-- Drawer Header -->
+<div class="px-6 py-4 border-b border-outline-variant flex items-center justify-between bg-surface-container-low">
+<div class="flex items-center gap-3">
+<span class="px-2.5 py-1 rounded bg-surface-container-high border border-secondary/50 font-label-mono text-label-mono text-secondary">SNOS-535</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">典藏檢視面板</span>
+</div>
+<button class="p-1.5 rounded-lg hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors" onclick="document.getElementById('inspection-drawer').classList.add('hidden')" title="關閉面板" type="button">
+<span class="material-symbols-outlined text-[20px]">close</span>
+</button>
+</div>
+<!-- Drawer Scrollable Content -->
+<div class="flex-1 overflow-y-auto p-6 space-y-6">
+<!-- Metadata Table -->
+<section class="space-y-3">
+<div class="flex items-center justify-between">
+<h4 class="font-label-lg text-label-lg text-on-surface">技術與發行元數據</h4>
+<label class="inline-flex items-center gap-2 cursor-pointer">
+<span class="font-body-sm text-body-sm text-on-surface-variant">鎖定元數據</span>
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-container-highest peer-checked:bg-primary-container rounded-full relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-on-surface after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+</label>
+</div>
+<div class="bg-surface-container-low border border-outline-variant rounded-xl divide-y divide-outline-variant">
+<div class="px-4 py-2.5 flex justify-between items-center">
+<span class="font-body-sm text-body-sm text-on-surface-variant">發行廠牌 (Maker)</span>
+<span class="font-body-md text-body-md text-on-surface">S1 NO.1 STYLE</span>
+</div>
+<div class="px-4 py-2.5 flex justify-between items-center">
+<span class="font-body-sm text-body-sm text-on-surface-variant">導演 (Director)</span>
+<span class="font-body-md text-body-md text-on-surface">嵐山みちる</span>
+</div>
+<div class="px-4 py-2.5 flex justify-between items-center">
+<span class="font-body-sm text-body-sm text-on-surface-variant">發行日期 (Release)</span>
+<span class="font-label-mono text-label-mono text-on-surface">2024-11-12</span>
+</div>
+<div class="px-4 py-2.5 flex justify-between items-center">
+<span class="font-body-sm text-body-sm text-on-surface-variant">SHA-256 校驗</span>
+<span class="font-label-mono-sm text-label-mono-sm text-secondary">8f9a...41c2</span>
+</div>
+</div>
+</section>
+<!-- Multi-Pool Physical Locations & Move Provenance Timeline -->
+<section class="space-y-3">
+<h4 class="font-label-lg text-label-lg text-on-surface">實體儲存池與遷移履歷</h4>
+<div class="space-y-2.5">
+<!-- Active Path -->
+<div class="bg-surface-container-low border border-tertiary/40 rounded-xl p-3.5 space-y-2">
+<div class="flex items-center justify-between">
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-tertiary/15 text-tertiary font-label-mono-sm text-label-mono-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                ACTIVE · JCD_AVS
+              </span>
+<button class="text-on-surface-variant hover:text-secondary flex items-center gap-1 font-body-sm text-body-sm transition-colors" onclick="copyToast('已複製現行 NAS 路徑')" type="button">
+<span class="material-symbols-outlined text-[15px]">content_copy</span>
+                複製
+              </button>
+</div>
+<p class="font-label-mono-sm text-label-mono-sm text-on-surface break-all leading-relaxed">
+              /mnt/JCD_AVS/4K_Archive/SNOS-535_LTX.mp4
+            </p>
+</div>
+<!-- Historical Moved Out Path -->
+<div class="bg-surface-container-low/60 border border-outline-variant rounded-xl p-3.5 space-y-1.5 opacity-75">
+<div class="flex items-center justify-between">
+<span class="px-2 py-0.5 rounded bg-surface-container text-on-surface-variant font-label-mono-sm text-label-mono-sm">moved_out · 2024-12-03</span>
+<button class="text-on-surface-variant hover:text-on-surface flex items-center gap-1 font-body-sm text-body-sm transition-colors" onclick="copyToast('已複製歷史路徑')" type="button">
+<span class="material-symbols-outlined text-[15px]">content_copy</span>
+                複製
+              </button>
+</div>
+<p class="font-label-mono-sm text-label-mono-sm text-on-surface-variant line-through break-all">
+              /mnt/CSD_VOL02/Inbox/SNOS-535.mp4
+            </p>
+</div>
+</div>
+</section>
+<!-- Best-Choice Ranked Magnet Table -->
+<section class="space-y-3">
+<h4 class="font-label-lg text-label-lg text-on-surface">精選磁力連結排序</h4>
+<div class="bg-surface-container-low border border-outline-variant rounded-xl overflow-hidden divide-y divide-outline-variant">
+<div class="p-3.5 flex items-center justify-between gap-3 bg-secondary/5">
+<div class="space-y-1 min-w-0">
+<div class="flex items-center gap-2">
+<span class="px-1.5 py-0.5 rounded bg-secondary/15 border border-secondary/40 text-secondary font-label-mono-sm text-label-mono-sm">_LTX 優先</span>
+<span class="font-label-mono-sm text-label-mono-sm text-on-surface">10.45 GB</span>
+<span class="font-label-mono-sm text-label-mono-sm text-tertiary">Seeders: 84</span>
+</div>
+<p class="font-label-mono-sm text-label-mono-sm text-on-surface-variant truncate">SNOS-535.4K.LTX.HEVC.10bit.mp4</p>
+</div>
+<button class="shrink-0 px-2.5 py-1.5 rounded-lg bg-surface-container-high hover:bg-secondary/20 text-secondary font-body-sm text-body-sm transition-colors" onclick="copyToast('已複製 _LTX 磁力連結')" type="button">複製</button>
+</div>
+<div class="p-3.5 flex items-center justify-between gap-3">
+<div class="space-y-1 min-w-0">
+<div class="flex items-center gap-2">
+<span class="px-1.5 py-0.5 rounded bg-surface-container border border-outline-variant text-on-surface-variant font-label-mono-sm text-label-mono-sm">_C 中字</span>
+<span class="font-label-mono-sm text-label-mono-sm text-on-surface">6.28 GB</span>
+<span class="font-label-mono-sm text-label-mono-sm text-on-surface-variant">Seeders: 41</span>
+</div>
+<p class="font-label-mono-sm text-label-mono-sm text-on-surface-variant truncate">SNOS-535-C.1080p.WEB-DL.mp4</p>
+</div>
+<button class="shrink-0 px-2.5 py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface font-body-sm text-body-sm transition-colors" onclick="copyToast('已複製 _C 中字磁力連結')" type="button">複製</button>
+</div>
+</div>
+</section>
+</div>
+</aside>
+<!-- 5. Compact Archival Footer -->
+<footer class="bg-surface-container-low dark:bg-surface-container-low docked full-width bottom-0 border-t border-outline-variant dark:border-outline-variant mt-auto">
+<div class="flex flex-wrap justify-between items-center gap-4 w-full max-w-[1320px] mx-auto px-8 py-4">
+<!-- Left: Copyright & Telemetry -->
+<div class="flex flex-wrap items-center gap-4">
+<span class="font-label-mono-sm text-label-mono-sm text-on-surface-variant dark:text-on-surface-variant">Velvet Cinema Atelier · 15,354 Films Cataloged</span>
+<span class="px-2 py-0.5 rounded bg-surface-container border border-outline-variant font-label-mono-sm text-label-mono-sm text-secondary">2.8 ms · FTS5 Trigram</span>
+</div>
+<!-- Center: Active Storage Pools -->
+<div class="hidden lg:flex items-center gap-2">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-tertiary/10 border border-tertiary/30 text-tertiary font-label-mono-sm text-label-mono-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+          JCD_AVS
+        </span>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-tertiary/10 border border-tertiary/30 text-tertiary font-label-mono-sm text-label-mono-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+          EVA_COVERS
+        </span>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-tertiary/10 border border-tertiary/30 text-tertiary font-label-mono-sm text-label-mono-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+          CSD_VOL02
+        </span>
+</div>
+<!-- Right: Pagination & Footer Links -->
+<div class="flex items-center gap-6">
+<div class="flex items-center gap-1 font-label-mono-sm text-label-mono-sm">
+<button class="w-7 h-7 rounded bg-secondary text-on-secondary font-medium" type="button">1</button>
+<button class="w-7 h-7 rounded hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors" type="button">2</button>
+<button class="w-7 h-7 rounded hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors" type="button">3</button>
+<span class="px-1 text-on-surface-variant">...</span>
+<button class="px-2 h-7 rounded hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors" type="button">1920</button>
+</div>
+<div class="hidden xl:flex items-center gap-4">
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-mono-sm text-label-mono-sm hover:text-secondary dark:hover:text-secondary transition-colors duration-200" href="#">NAS Pool Status</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-mono-sm text-label-mono-sm hover:text-secondary dark:hover:text-secondary transition-colors duration-200" href="#">Query Telemetry</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-mono-sm text-label-mono-sm hover:text-secondary dark:hover:text-secondary transition-colors duration-200" href="#">Archive Docs</a>
+</div>
+</div>
+</div>
+</footer>
+<!-- Subtle Toast Notification -->
+<div class="fixed bottom-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-lg bg-surface-container-high border border-secondary/50 text-on-surface font-body-sm text-body-sm opacity-0 pointer-events-none transition-opacity duration-200 z-50" id="toast">
+    已複製到剪貼簿
+  </div>
+<script>
+    function copyToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.classList.remove('opacity-0');
+      toast.classList.add('opacity-100');
+      setTimeout(() => {
+        toast.classList.remove('opacity-100');
+        toast.classList.add('opacity-0');
+      }, 2200);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === '/' && document.activeElement.tagName !== 'INPUT') {
+        e.preventDefault();
+        document.getElementById('archive-search').focus();
+      }
+    });
+  </script>
+</body></html>

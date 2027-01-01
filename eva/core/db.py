@@ -1,0 +1,242 @@
+"""SQLite3 WAL 連線管理、FTS5 同步、Storage Roots 維護與線上熱備份。"""
+
+from __future__ import annotations
+
+from pathlib import Path
+import sqlite3
+from typing import TYPE_CHECKING
+from urllib.parse import quote
+
+if TYPE_CHECKING:
+    from eva.core.settings import EvaSettings
+
+
+def to_sqlite_i64(val: int | None) -> int | None:
+    """將無號 64 位元整數（如 SMB/CIFS st_ino > 2^63-1）無損轉為 SQLite 有號 64 位元 INTEGER。"""
+    if val is None:
+        return None
+    u = int(val) & 0xFFFFFFFFFFFFFFFF
+    return u - 0x10000000000000000 if u >= 0x8000000000000000 else u
+
+
+def connect_db(
+    db_path: str | Path,
+    *,
+    busy_timeout_ms: int = 10000,
+    read_only: bool = False,
+) -> sqlite3.Connection:
+    """開啟啟用 foreign_keys、WAL 與 busy_timeout 的 SQLite 連線。"""
+    p = Path(db_path).resolve()
+    if read_only:
+        if not p.exists():
+            raise FileNotFoundError(f"找不到資料庫：{p}")
+        uri = f"file:{quote(str(p))}?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, timeout=busy_timeout_ms / 1000.0)
+        conn.row_factory = sqlite3.Row
+        conn.execute(f"PRAGMA busy_timeout = {int(busy_timeout_ms)};")
+        conn.execute("PRAGMA foreign_keys = ON;")
+        return conn
+
+    p.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(p), timeout=busy_timeout_ms / 1000.0)
+    conn.row_factory = sqlite3.Row
+    conn.execute(f"PRAGMA busy_timeout = {int(busy_timeout_ms)};")
+    conn.execute("PRAGMA foreign_keys = ON;")
+    conn.execute("PRAGMA journal_mode = WAL;")
+    conn.execute("PRAGMA synchronous = NORMAL;")
+    conn.execute("PRAGMA temp_store = MEMORY;")
+    return conn
+
+
+def ensure_storage_roots(conn: sqlite3.Connection, settings: EvaSettings) -> dict[str, int]:
+    """確保 JCD_AVS 指向目前 NAS 掛載路徑，並註冊 EVA_COVERS 供無庫存封面使用。"""
+    avs_path = str(settings.avs_root)
+    row = conn.execute(
+        "SELECT root_id, nas_linux_path FROM storage_roots WHERE root_code = 'JCD_AVS'"
+    ).fetchone()
+    if row and row["nas_linux_path"] != avs_path:
+        conn.execute(
+            """
+            UPDATE storage_roots
+            SET nas_linux_path = ?, smb_unc_path = ?, macos_smb_path = ?
+            WHERE root_code = 'JCD_AVS'
+            """,
+            (avs_path, settings.avs_smb_unc, settings.avs_macos_smb),
+        )
+
+    cover_path = str(settings.cover_dir)
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO storage_roots (
+            root_code, display_name, nas_linux_path, smb_unc_path, macos_smb_path,
+            pool_group, is_active, is_legacy, notes
+        ) VALUES (?, ?, ?, NULL, NULL, ?, 1, 0, ?)
+        """,
+        (
+            "EVA_COVERS",
+            "本機封面庫 (AVS)",
+            cover_path,
+            "eva_covers",
+            "本機長開封面原圖與縮圖根目錄（與 SPA AVS 相同目錄結構）",
+        ),
+    )
+    conn.execute(
+        "UPDATE storage_roots SET nas_linux_path = ? WHERE root_code = 'EVA_COVERS'",
+        (cover_path,),
+    )
+
+    return {
+        str(r["root_code"]): int(r["root_id"])
+        for r in conn.execute("SELECT root_code, root_id FROM storage_roots")
+    }
+
+
+def sync_video_fts(conn: sqlite3.Connection, video_id: int) -> None:
+    """增量同步單筆作品至 videos_fts（已合併之舊 video_id 會被移除）。"""
+    conn.execute("DELETE FROM videos_fts WHERE video_id = ?", (video_id,))
+    row = conn.execute(
+        """
+        SELECT
+            v.video_id,
+            COALESCE(v.canonical_code, '') AS canonical_code,
+            COALESCE((
+                SELECT GROUP_CONCAT(alias_code, ',')
+                FROM (
+                    SELECT DISTINCT alias_code
+                    FROM video_code_aliases a
+                    WHERE a.video_id = v.video_id
+                    ORDER BY alias_code
+                )
+            ), '') AS code_aliases,
+            COALESCE(v.title, '') AS title,
+            COALESCE(va.actors, '') AS actors,
+            COALESCE(v.maker, '') AS maker,
+            COALESCE(v.director, '') AS director
+        FROM videos v
+        LEFT JOIN v_video_actors_agg va ON va.video_id = v.video_id
+        WHERE v.video_id = ? AND v.merged_into_video_id IS NULL
+        """,
+        (video_id,),
+    ).fetchone()
+    if row:
+        conn.execute(
+            """
+            INSERT INTO videos_fts (
+                video_id, canonical_code, code_aliases, title, actors, maker, director
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                row["video_id"],
+                row["canonical_code"],
+                row["code_aliases"],
+                row["title"],
+                row["actors"],
+                row["maker"],
+                row["director"],
+            ),
+        )
+
+
+def sync_location_fts(conn: sqlite3.Connection, location_id: int) -> None:
+    """增量同步單筆實體位置至 locations_fts。"""
+    conn.execute("DELETE FROM locations_fts WHERE location_id = ?", (location_id,))
+    row = conn.execute(
+        """
+        SELECT
+            location_id,
+            video_id,
+            COALESCE(relative_path, '') AS relative_path,
+            COALESCE(raw_linux_path, '') AS raw_linux_path,
+            COALESCE(raw_smb_path, '') AS raw_smb_path
+        FROM physical_locations
+        WHERE location_id = ?
+        """,
+        (location_id,),
+    ).fetchone()
+    if row:
+        conn.execute(
+            """
+            INSERT INTO locations_fts (
+                location_id, video_id, relative_path, raw_linux_path, raw_smb_path
+            ) VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                row["location_id"],
+                row["video_id"],
+                row["relative_path"],
+                row["raw_linux_path"],
+                row["raw_smb_path"],
+            ),
+        )
+
+
+def rebuild_all_fts(conn: sqlite3.Connection) -> tuple[int, int]:
+    """完整重建 videos_fts 與 locations_fts，回傳 (videos_fts_cnt, locations_fts_cnt)。"""
+    conn.execute("DELETE FROM videos_fts")
+    conn.execute(
+        """
+        INSERT INTO videos_fts (
+            video_id, canonical_code, code_aliases, title, actors, maker, director
+        )
+        SELECT
+            v.video_id,
+            COALESCE(v.canonical_code, ''),
+            COALESCE((
+                SELECT GROUP_CONCAT(alias_code, ',')
+                FROM (
+                    SELECT DISTINCT alias_code
+                    FROM video_code_aliases a
+                    WHERE a.video_id = v.video_id
+                    ORDER BY alias_code
+                )
+            ), ''),
+            COALESCE(v.title, ''),
+            COALESCE(va.actors, ''),
+            COALESCE(v.maker, ''),
+            COALESCE(v.director, '')
+        FROM videos v
+        LEFT JOIN v_video_actors_agg va ON va.video_id = v.video_id
+        WHERE v.merged_into_video_id IS NULL
+        """
+    )
+    v_cnt = int(conn.execute("SELECT COUNT(*) FROM videos_fts").fetchone()[0])
+
+    conn.execute("DELETE FROM locations_fts")
+    conn.execute(
+        """
+        INSERT INTO locations_fts (
+            location_id, video_id, relative_path, raw_linux_path, raw_smb_path
+        )
+        SELECT
+            location_id,
+            video_id,
+            COALESCE(relative_path, ''),
+            COALESCE(raw_linux_path, ''),
+            COALESCE(raw_smb_path, '')
+        FROM physical_locations
+        """
+    )
+    l_cnt = int(conn.execute("SELECT COUNT(*) FROM locations_fts").fetchone()[0])
+    return v_cnt, l_cnt
+
+
+def backup_db(src_path: str | Path, dst_path: str | Path) -> int:
+    """使用 SQLite Online Backup API 進行 WAL 運作中無鎖熱備份，回傳備份檔案位元組數。"""
+    src = Path(src_path).resolve()
+    dst = Path(dst_path).resolve()
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_suffix(dst.suffix + ".tmp")
+    if tmp.exists():
+        tmp.unlink()
+    src_conn = connect_db(src, read_only=True)
+    dst_conn = sqlite3.connect(str(tmp))
+    try:
+        src_conn.backup(dst_conn)
+        chk = dst_conn.execute("PRAGMA quick_check").fetchone()[0]
+        if chk != "ok":
+            raise RuntimeError(f"備份完整性檢查失敗：{chk}")
+    finally:
+        dst_conn.close()
+        src_conn.close()
+    tmp.replace(dst)
+    return dst.stat().st_size

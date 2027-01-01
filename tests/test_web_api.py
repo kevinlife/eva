@@ -1,0 +1,390 @@
+"""「小姐姐狂想曲」Web REST API 與 EvaService 自動化驗收測試。"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sqlite3
+import tempfile
+import threading
+import unittest
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from eva.api.server import create_server
+from eva.core.db import connect_db, rebuild_all_fts
+from eva.core.eva_writer import EvaWriter
+from eva.core.logger import EvaLogger
+from eva.core.settings import EvaSettings
+
+
+def _create_test_schema(conn: sqlite3.Connection) -> None:
+    """從真實 mv.db 複製完整表格／視圖／索引結構建立隔離測試庫。"""
+    src = connect_db("/vol1/1000/Share/AGY/Eva/data/mv.db", read_only=True)
+    try:
+        rows = src.execute(
+            """
+            SELECT type, name, sql FROM sqlite_master
+            WHERE sql IS NOT NULL
+              AND name NOT LIKE 'sqlite_%'
+              AND name NOT LIKE '%_fts_%'
+            ORDER BY CASE type
+                WHEN 'table' THEN 0
+                WHEN 'index' THEN 1
+                WHEN 'view' THEN 2
+                ELSE 3
+            END, rowid
+            """
+        ).fetchall()
+    finally:
+        src.close()
+
+    for r in rows:
+        conn.execute(r["sql"])
+    conn.commit()
+
+
+def _make_settings(tmp_dir: Path, db_path: Path) -> EvaSettings:
+    avs_root = tmp_dir / "avs"
+    cover_dir = tmp_dir / "covers"
+    thumb_dir = cover_dir / ".thumbs"
+    backup_dir = tmp_dir / "backups"
+    avs_root.mkdir(parents=True, exist_ok=True)
+    cover_dir.mkdir(parents=True, exist_ok=True)
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    return EvaSettings(
+        env_file=None,
+        db_path=db_path,
+        backup_dir=backup_dir,
+        avs_root=avs_root,
+        avs_smb_unc=r"\\spa\JCD\AVS",
+        avs_macos_smb="smb://spa/JCD/AVS",
+        cover_dir=cover_dir,
+        thumb_cache_dir=thumb_dir,
+        dedup_quarantine_dir=tmp_dir / "quarantine",
+        scan_alpha_only=True,
+        busy_timeout_ms=5000,
+        jav_pilot_base_url="http://127.0.0.1:8766",
+        jav_pilot_env_path=None,
+        jav_pilot_username="",
+        jav_pilot_password="",
+        dl_env_path=None,
+        mcp_config_path=None,
+        aria2_rpc_url="http://127.0.0.1:6800/jsonrpc",
+        aria2_rpc_secret="",
+        aria2_download_dir="/downloads",
+        lite115_mcp_url="http://127.0.0.1:11510/mcp-server",
+        lite115_auth_header="",
+        lite115_save_dir_id="0",
+    )
+
+
+class TestWebAPI(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp_dir = Path(self._tmp.name)
+        self.db_path = self.tmp_dir / "test_mv.db"
+        self.settings = _make_settings(self.tmp_dir, self.db_path)
+
+        conn = connect_db(self.db_path)
+        _create_test_schema(conn)
+        conn.execute(
+            """
+            INSERT INTO storage_roots (root_code, display_name, nas_linux_path, smb_unc_path, macos_smb_path, pool_group, is_active, is_legacy)
+            VALUES
+                ('JCD_AVS', 'JCD 主庫', ?, '\\\\spa\\JCD\\AVS', 'smb://spa/JCD/AVS', 'p1', 1, 0),
+                ('EVA_COVERS', '本機封面庫', ?, NULL, NULL, 'cov', 1, 0),
+                ('PSE_CACHEDEV3', 'PSE 歷史槽', '/share/CACHEDEV3_DATA/PSE', '\\\\spa\\PSE', 'smb://spa/PSE', 'p0', 0, 1)
+            """,
+            (str(self.settings.avs_root), str(self.settings.cover_dir)),
+        )
+        conn.commit()
+
+        # 建立測試封面圖檔
+        cov_file = self.settings.cover_dir / "S" / "SNOS" / "SNOS-535" / "SNOS-535.jpg"
+        cov_file.parent.mkdir(parents=True, exist_ok=True)
+        cov_file.write_bytes(b"\xff\xd8\xff\xe0TESTJPEGDATA")
+
+        with EvaWriter(conn=conn, auto_fts=False) as writer:
+            roots = {
+                str(r["root_code"]): int(r["root_id"])
+                for r in conn.execute("SELECT root_code, root_id FROM storage_roots")
+            }
+            self.vid1 = writer.upsert_crawled_video(
+                raw_code="SNOS-535",
+                source="javdb",
+                title="測試典藏作品 靜謐午後",
+                release_date="2026-12-22",
+                actors=["河北彩花"],
+                maker="S1 NO.1 STYLE",
+                rating=4.65,
+                votes=1200,
+                magnets=[
+                    {
+                        "info_hash": "a" * 40,
+                        "magnet_uri": "magnet:?xt=urn:btih:" + "a" * 40 + "&dn=SNOS-535_C_LTX",
+                        "size_text": "10.5 GB",
+                        "size_bytes": 11274289152,
+                        "is_4k": 0,
+                        "is_ltx": 1,
+                        "has_ch_sub": 1,
+                        "is_uncensored": 1,
+                    },
+                    {
+                        "info_hash": "b" * 40,
+                        "magnet_uri": "magnet:?xt=urn:btih:" + "b" * 40 + "&dn=SNOS-535",
+                        "size_text": "6.2 GB",
+                        "size_bytes": 6657199308,
+                        "is_4k": 0,
+                        "is_ltx": 0,
+                        "has_ch_sub": 0,
+                        "is_uncensored": 0,
+                    },
+                ],
+            )
+            writer.upsert_media_file_and_location(
+                video_id=self.vid1,
+                storage_root_id=roots["JCD_AVS"],
+                relative_path="S/SNOS/SNOS-535/SNOS-535_C.mp4",
+                size_bytes=5_000_000_000,
+                is_primary=1,
+            )
+            self.cov_file_id, _ = writer.upsert_media_file_and_location(
+                video_id=self.vid1,
+                storage_root_id=roots["EVA_COVERS"],
+                relative_path="S/SNOS/SNOS-535/SNOS-535.jpg",
+                size_bytes=cov_file.stat().st_size,
+                asset_type="cover",
+                is_primary=1,
+            )
+            writer.ensure_physical_location(
+                video_id=self.vid1,
+                file_id=None,
+                location_type="folder",
+                asset_type=None,
+                storage_root_id=roots["PSE_CACHEDEV3"],
+                relative_path="Arzon/_D/SNOS-535",
+                location_state="moved_out",
+                evidence_source="merge_av3",
+            )
+
+            # 建立一筆待識別作品供轉正測試
+            self.vid_unid = writer.create_uncoded_video(
+                code_status="unidentified",
+                title="待識別影片",
+            )
+            writer.upsert_media_file_and_location(
+                video_id=self.vid_unid,
+                storage_root_id=roots["JCD_AVS"],
+                relative_path="!/unknown_clip.mp4",
+                size_bytes=1_234_567,
+            )
+
+        rebuild_all_fts(conn)
+        conn.commit()
+        conn.close()
+
+        # 準備靜態目錄與伺服器
+        static_dir = self.tmp_dir / "dist"
+        static_dir.mkdir(exist_ok=True)
+        (static_dir / "index.html").write_text("<html><body>小姐姐狂想曲</body></html>", encoding="utf-8")
+
+        self.logger = EvaLogger(program="test-web", min_level="error")
+        self.server = create_server(
+            host="127.0.0.1",
+            port=0,
+            settings=self.settings,
+            static_dir=static_dir,
+            logger=self.logger,
+        )
+        self.base_url = f"http://127.0.0.1:{self.server.server_port}"
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self.logger.close()
+        self._tmp.cleanup()
+
+    def _req_json(self, method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        headers = {"Content-Type": "application/json"} if data is not None else {}
+        req = Request(self.base_url + path, data=data, headers=headers, method=method)
+        try:
+            with urlopen(req, timeout=5) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+        except HTTPError as err:
+            return err.code, json.loads(err.read().decode("utf-8"))
+
+    def test_health_overview_and_search(self) -> None:
+        st, health = self._req_json("GET", "/api/health")
+        self.assertEqual(st, 200)
+        self.assertEqual(health["status"], "ok")
+
+        st, ov = self._req_json("GET", "/api/stats/overview")
+        self.assertEqual(st, 200)
+        self.assertEqual(ov["counts"]["total_videos"], 2)
+        self.assertEqual(ov["counts"]["ltx_magnets"], 1)
+
+        st, res = self._req_json("GET", "/api/search?q=snos535&is_ltx=1&is_ch_sub=1")
+        self.assertEqual(st, 200)
+        self.assertEqual(res["total"], 1)
+        self.assertEqual(res["items"][0]["canonical_code"], "SNOS-535")
+        self.assertTrue(res["items"][0]["mag_has_ltx"])
+
+    def test_detail_patch_and_cover_etag(self) -> None:
+        st, det = self._req_json("GET", f"/api/videos/{self.vid1}")
+        self.assertEqual(st, 200)
+        self.assertEqual(len(det["magnets"]), 2)
+        self.assertEqual(det["magnets"][0]["is_best_choice"], 1)
+        self.assertEqual(det["magnets"][0]["is_ltx"], 1)
+
+        st, patched = self._req_json(
+            "PATCH",
+            f"/api/videos/{self.vid1}",
+            {"title": "已人工鎖定標題", "is_metadata_locked": True, "actors": ["河北彩花", "三上悠亞"]},
+        )
+        self.assertEqual(st, 200)
+        self.assertTrue(patched["video"]["is_metadata_locked"])
+        self.assertEqual(patched["video"]["title"], "已人工鎖定標題")
+        self.assertEqual(len(patched["actors"]), 2)
+
+        # 封面縮圖 + ETag 304 快取驗證
+        with urlopen(f"{self.base_url}/api/media/{self.cov_file_id}/thumb?w=480", timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            etag = resp.headers.get("ETag")
+            self.assertTrue(etag)
+            self.assertTrue(resp.read().startswith(b"\xff\xd8\xff"))
+
+        req304 = Request(
+            f"{self.base_url}/api/media/{self.cov_file_id}/thumb?w=480",
+            headers={"If-None-Match": str(etag)},
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req304, timeout=5)
+        self.assertEqual(ctx.exception.code, 304)
+
+    def test_location_lookup_triage_promote_and_backup(self) -> None:
+        st, lk = self._req_json("GET", "/api/locations/lookup?q=Arzon/_D/SNOS-535")
+        self.assertEqual(st, 200)
+        self.assertEqual(len(lk["items"]), 1)
+        self.assertEqual(lk["items"][0]["canonical_code"], "SNOS-535")
+        self.assertEqual(len(lk["items"][0]["current_nas_videos"]), 1)
+
+        # 待識別清單與轉正合併至既有 SNOS-535
+        st, tri = self._req_json("GET", "/api/triage?status=unidentified")
+        self.assertEqual(st, 200)
+        self.assertEqual(tri["total"], 1)
+
+        st, prev = self._req_json("GET", f"/api/triage/{self.vid_unid}/promote-preview?code=snos-535")
+        self.assertEqual(st, 200)
+        self.assertTrue(prev["will_merge"])
+        self.assertEqual(prev["canonical_code"], "SNOS-535")
+
+        st, prom = self._req_json(
+            "POST",
+            f"/api/triage/{self.vid_unid}/promote",
+            {"code": "SNOS-535", "perform_disk_move": False, "note": "單元測試合併"},
+        )
+        self.assertEqual(st, 200)
+        self.assertTrue(prom["merged"])
+        self.assertEqual(prom["target_video_id"], self.vid1)
+
+        # 舊 ID 自動跟隨合併後的新 ID
+        st, follow = self._req_json("GET", f"/api/videos/{self.vid_unid}")
+        self.assertEqual(st, 200)
+        self.assertEqual(follow["video"]["video_id"], self.vid1)
+        self.assertEqual(follow["merged_from_video_id"], self.vid_unid)
+
+        # SQLite WAL 線上熱備份
+        st, bk = self._req_json("POST", "/api/ops/backup", {})
+        self.assertEqual(st, 200)
+        self.assertTrue(Path(bk["backup_path"]).is_file())
+        self.assertGreater(bk["size_bytes"], 0)
+
+    def test_mirrored_thumb_path_and_cli_dry_run(self) -> None:
+        from eva.services.thumbs import build_thumb_cache_path, run_build_thumbs
+
+        p = build_thumb_cache_path(
+            self.settings.thumb_cache_dir,
+            "S/SNOS/SNOS-535/1490442L_C.jpg",
+            560,
+        )
+        self.assertEqual(
+            p,
+            (self.settings.thumb_cache_dir / "S/SNOS/SNOS-535/1490442L_C_w560.webp").resolve(),
+        )
+        with self.assertRaises(ValueError):
+            build_thumb_cache_path(self.settings.thumb_cache_dir, "../../etc/passwd", 320)
+
+        rep = run_build_thumbs(
+            self.settings,
+            self.logger,
+            dry_run=True,
+            widths=(320, 560),
+        )
+        self.assertEqual(rep.covers_scanned, 1)
+        self.assertEqual(rep.generated, 2)
+        self.assertEqual(rep.errors, 0)
+
+    def test_readonly_mode_and_export_viewer(self) -> None:
+        from eva.services.viewer_exporter import run_export_viewer
+
+        ro_server = create_server(
+            host="127.0.0.1",
+            port=0,
+            settings=self.settings,
+            static_dir=self.tmp_dir / "dist",
+            logger=self.logger,
+            readonly=True,
+        )
+        ro_url = f"http://127.0.0.1:{ro_server.server_port}"
+        ro_thread = threading.Thread(target=ro_server.serve_forever, daemon=True)
+        ro_thread.start()
+        try:
+            with urlopen(f"{ro_url}/api/health", timeout=5) as resp:
+                h = json.loads(resp.read().decode("utf-8"))
+                self.assertTrue(h["readonly"])
+
+            # 唯讀模式下寫入 / 轉正 / 掃描 / 備份一律 403
+            for method, path, body in [
+                ("GET", "/api/triage?status=unidentified", None),
+                ("PATCH", f"/api/videos/{self.vid1}", {"title": "forbidden"}),
+                ("POST", "/api/ops/backup", {}),
+                ("POST", "/api/scanner/run", {"dry_run": True}),
+            ]:
+                data = json.dumps(body).encode("utf-8") if body is not None else None
+                headers = {"Content-Type": "application/json"} if data is not None else {}
+                req = Request(ro_url + path, data=data, headers=headers, method=method)
+                with self.assertRaises(HTTPError) as ctx:
+                    urlopen(req, timeout=5)
+                self.assertEqual(ctx.exception.code, 403)
+
+            # 查詢功能仍正常運作
+            with urlopen(f"{ro_url}/api/search?q=SNOS-535", timeout=5) as resp:
+                s = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(s["total"], 1)
+        finally:
+            ro_server.shutdown()
+            ro_server.server_close()
+
+        # 驗證匯出的精簡查詢包不含爬蟲/管理模組且可獨立載入
+        out_dir = self.tmp_dir / "exported_viewer"
+        exp_rep = run_export_viewer(
+            self.settings,
+            self.logger,
+            output_dir=out_dir,
+            with_db=True,
+            compact_db=True,
+        )
+        self.assertTrue((out_dir / "viewer_server.py").is_file())
+        self.assertTrue((out_dir / "data" / "mv.db").is_file())
+        self.assertFalse((out_dir / "eva" / "sources").exists())
+        self.assertFalse((out_dir / "eva" / "services" / "scanner.py").exists())
+        self.assertFalse((out_dir / "eva" / "core" / "eva_writer.py").exists())
+        self.assertLess(exp_rep.code_bytes, 300 * 1024)
+
+
+if __name__ == "__main__":
+    unittest.main()

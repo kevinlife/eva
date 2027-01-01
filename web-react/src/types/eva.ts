@@ -1,0 +1,344 @@
+export type VisualStyle = 'healing' | 'velvet';
+export type ColorMode = 'light' | 'dark';
+export type PathMode = 'linux' | 'smb_unc' | 'macos_smb';
+export type LayoutMode = 'auto' | 'grid' | 'list';
+export type ViewportProfile = 'mobile' | 'foldable' | 'desktop';
+export type StockFilter = 'all' | 'in_stock' | 'magnet_only' | 'both' | 'none';
+export type SortOption =
+  | 'release_desc'
+  | 'release_asc'
+  | 'updated_desc'
+  | 'code_asc'
+  | 'size_desc'
+  | 'rating_desc';
+export type TriageStatus = 'unidentified' | 'uncoded' | 'code_only';
+
+export interface RenderedPaths {
+  readonly linux: string | null;
+  readonly smb_unc: string | null;
+  readonly macos_smb: string | null;
+}
+
+export interface MagnetItem {
+  readonly info_hash: string;
+  readonly video_id: number;
+  readonly magnet_uri: string;
+  readonly dn: string | null;
+  readonly size_text: string | null;
+  readonly size_bytes: number;
+  readonly is_4k: number;
+  readonly is_ltx: number;
+  readonly has_ch_sub: number;
+  readonly is_uncensored: number;
+  readonly is_best_choice?: number;
+  readonly first_seen_at?: string;
+  readonly last_seen_at?: string;
+  readonly sources?: readonly string[];
+}
+
+export interface VideoCardItem {
+  readonly video_id: number;
+  readonly code_status: 'coded' | 'unidentified' | 'uncoded';
+  readonly canonical_code: string | null;
+  readonly title: string;
+  readonly release_date: string | null;
+  readonly maker: string | null;
+  readonly director: string | null;
+  readonly series: string | null;
+  readonly is_metadata_locked: boolean;
+  readonly updated_at: string | null;
+  readonly actors: readonly string[];
+  readonly has_nas_stock: boolean;
+  readonly nas_video_count: number;
+  readonly nas_cover_count: number;
+  readonly nas_total_bytes: number;
+  readonly nas_roots: readonly string[];
+  readonly nas_has_4k: boolean;
+  readonly nas_has_ch_sub: boolean;
+  readonly nas_has_uncensored: boolean;
+  readonly nas_has_ltx: boolean;
+  readonly primary_cover_file_id: number | null;
+  readonly primary_video_paths: RenderedPaths | null;
+  readonly primary_video_filename: string | null;
+  readonly web_cover_url: string | null;
+  readonly max_rating: number | null;
+  readonly max_votes: number | null;
+  readonly sources: readonly string[];
+  readonly has_magnet: boolean;
+  readonly magnet_count: number;
+  readonly mag_has_ltx: boolean;
+  readonly mag_has_4k: boolean;
+  readonly mag_has_ch_sub: boolean;
+  readonly mag_has_uncensored: boolean;
+  readonly best_magnet: MagnetItem | null;
+  readonly total_location_count: number;
+  readonly historical_location_count: number;
+  readonly transition_count: number;
+}
+
+export interface SearchResponse {
+  readonly items: readonly VideoCardItem[];
+  readonly total: number;
+  readonly page: number;
+  readonly page_size: number;
+  readonly total_pages: number;
+  readonly elapsed_ms: number;
+}
+
+export interface SearchQueryParams {
+  readonly q: string;
+  readonly date_from: string;
+  readonly date_to: string;
+  readonly stock: StockFilter;
+  readonly root_code: string;
+  readonly is_ch_sub: boolean;
+  readonly is_4k: boolean;
+  readonly is_uncensored: boolean;
+  readonly is_ltx: boolean;
+  readonly multi_file: boolean;
+  readonly code_only: boolean;
+  readonly has_cover: boolean;
+  readonly actor: string;
+  readonly sort: SortOption;
+  readonly page: number;
+  readonly page_size: number;
+}
+
+export interface MediaFileItem {
+  readonly file_id: number;
+  readonly video_id: number;
+  readonly asset_type: string;
+  readonly storage_root_id: number;
+  readonly root_code: string;
+  readonly root_display_name: string;
+  readonly relative_path: string;
+  readonly filename: string;
+  readonly ext: string | null;
+  readonly size_bytes: number | null;
+  readonly sha256: string | null;
+  readonly quick_hash: string | null;
+  readonly is_primary: number;
+  readonly is_4k: number;
+  readonly is_ch_sub: number;
+  readonly is_uncensored: number;
+  readonly is_ltx: number;
+  readonly part_label: string | null;
+  readonly status: string;
+  readonly first_seen_at: string | null;
+  readonly last_seen_at: string | null;
+  readonly paths: RenderedPaths;
+}
+
+export interface PhysicalLocationItem {
+  readonly location_id: number;
+  readonly video_id: number;
+  readonly file_id: number | null;
+  readonly location_type: 'file' | 'folder';
+  readonly asset_type: string | null;
+  readonly root_code: string;
+  readonly root_display_name: string;
+  readonly relative_path: string;
+  readonly location_state: string;
+  readonly size_bytes: number | null;
+  readonly evidence_source: string | null;
+  readonly first_seen_at: string | null;
+  readonly last_seen_at: string | null;
+  readonly departed_at: string | null;
+  readonly note: string | null;
+  readonly paths: RenderedPaths;
+}
+
+export interface TransitionItem {
+  readonly transition_id: number;
+  readonly video_id: number;
+  readonly granularity: string;
+  readonly action: string;
+  readonly batch_id: string | null;
+  readonly sha256: string | null;
+  readonly occurred_at: string;
+  readonly note: string | null;
+  readonly from_root_code: string | null;
+  readonly from_relative_path: string | null;
+  readonly from_paths: RenderedPaths | null;
+  readonly to_root_code: string | null;
+  readonly to_relative_path: string | null;
+  readonly to_paths: RenderedPaths | null;
+}
+
+export interface VideoSourceItem {
+  readonly source: string;
+  readonly source_key: string | null;
+  readonly source_url: string | null;
+  readonly rating: number | null;
+  readonly votes: number | null;
+  readonly title: string | null;
+  readonly release_date: string | null;
+  readonly cover_url: string | null;
+  readonly query_note: string | null;
+  readonly last_seen_at: string | null;
+}
+
+export interface VideoAliasItem {
+  readonly alias_id: number;
+  readonly alias_code: string;
+  readonly normalized_alias: string;
+  readonly alias_type: string;
+  readonly source: string | null;
+}
+
+export interface VideoDetailResponse {
+  readonly video: {
+    readonly video_id: number;
+    readonly code_status: 'coded' | 'unidentified' | 'uncoded';
+    readonly canonical_code: string | null;
+    readonly title: string;
+    readonly original_title: string | null;
+    readonly release_date: string | null;
+    readonly director: string | null;
+    readonly maker: string | null;
+    readonly series: string | null;
+    readonly notes: string | null;
+    readonly metadata_source: string | null;
+    readonly is_metadata_locked: boolean;
+    readonly created_at: string | null;
+    readonly updated_at: string | null;
+  };
+  readonly merged_from_video_id: number | null;
+  readonly aliases: readonly VideoAliasItem[];
+  readonly actors: readonly string[];
+  readonly media_files: readonly MediaFileItem[];
+  readonly physical_locations: readonly PhysicalLocationItem[];
+  readonly transitions: readonly TransitionItem[];
+  readonly video_sources: readonly VideoSourceItem[];
+  readonly magnets: readonly MagnetItem[];
+  readonly merges: readonly Record<string, unknown>[];
+}
+
+export interface VideoPatchPayload {
+  readonly title?: string;
+  readonly release_date?: string;
+  readonly director?: string;
+  readonly maker?: string;
+  readonly series?: string;
+  readonly notes?: string;
+  readonly is_metadata_locked?: boolean;
+  readonly code_status?: 'unidentified' | 'uncoded';
+  readonly actors?: readonly string[];
+  readonly primary_cover_file_id?: number;
+}
+
+export interface LocationHitItem extends PhysicalLocationItem {
+  readonly canonical_code: string | null;
+  readonly title: string;
+  readonly code_status: string;
+  readonly release_date: string | null;
+  readonly current_nas_videos: readonly {
+    readonly file_id: number;
+    readonly root_code: string;
+    readonly relative_path: string;
+    readonly filename: string;
+    readonly size_bytes: number | null;
+    readonly is_4k: number;
+    readonly is_ch_sub: number;
+    readonly is_ltx: number;
+    readonly paths: RenderedPaths;
+  }[];
+}
+
+export interface LocationLookupResponse {
+  readonly query: string;
+  readonly items: readonly LocationHitItem[];
+  readonly elapsed_ms: number;
+}
+
+export interface OverviewStatsResponse {
+  readonly counts: {
+    readonly total_videos: number;
+    readonly coded_videos: number;
+    readonly unidentified_videos: number;
+    readonly uncoded_videos: number;
+    readonly code_only_videos: number;
+    readonly locked_videos: number;
+    readonly in_stock_videos: number;
+    readonly nas_video_files: number;
+    readonly nas_cover_files: number;
+    readonly nas_total_bytes: number;
+    readonly with_magnet_videos: number;
+    readonly total_magnets: number;
+    readonly ltx_magnets: number;
+    readonly ch_sub_videos: number;
+    readonly total_actors: number;
+    readonly total_locations: number;
+    readonly active_locations: number;
+    readonly historical_locations: number;
+    readonly total_transitions: number;
+  };
+  readonly storage_roots: readonly {
+    readonly root_id: number;
+    readonly root_code: string;
+    readonly display_name: string;
+    readonly nas_linux_path: string;
+    readonly smb_unc_path: string | null;
+    readonly macos_smb_path: string | null;
+    readonly is_active: number;
+    readonly is_legacy: number;
+    readonly mounted: boolean;
+    readonly present_files: number;
+    readonly present_videos: number;
+    readonly notes: string | null;
+  }[];
+  readonly recent_runs: readonly {
+    readonly run_id: number;
+    readonly runner_type: string;
+    readonly target: string | null;
+    readonly started_at: string;
+    readonly finished_at: string | null;
+    readonly status: string;
+    readonly items_scanned: number;
+    readonly items_added: number;
+    readonly items_updated: number;
+    readonly items_moved: number;
+    readonly error_count: number;
+  }[];
+  readonly db_size_bytes: number;
+}
+
+export interface PromotePreviewResponse {
+  readonly source_video_id: number;
+  readonly canonical_code: string;
+  readonly will_merge: boolean;
+  readonly merge_target: VideoCardItem | null;
+  readonly target_dir_rel: string;
+  readonly dst_root_code: string;
+  readonly moves: readonly {
+    readonly file_id: number;
+    readonly asset_type: string;
+    readonly src_root_code: string;
+    readonly src_relative_path: string;
+    readonly dst_root_code: string;
+    readonly dst_relative_path: string;
+    readonly size_bytes: number | null;
+  }[];
+}
+
+export interface ScannerStatusResponse {
+  readonly running: boolean;
+  readonly started_at: string | null;
+  readonly last_result: Record<string, unknown> | null;
+  readonly last_error: string | null;
+  readonly recent_scan_runs: readonly Record<string, unknown>[];
+}
+
+export interface HealthResponse {
+  readonly status: string;
+  readonly app: string;
+  readonly db: string;
+  readonly db_exists: boolean;
+  readonly readonly?: boolean;
+}
+
+export interface TopActorItem {
+  readonly actor_id: number;
+  readonly canonical_name: string;
+  readonly video_count: number;
+}

@@ -1,0 +1,18 @@
+# 「小姐姐狂想曲」唯讀查詢節點部署範本（極簡 viewer target，無 Pillow、無寫入、僅掛載唯讀 mv.db 與預熱縮圖）
+services:
+  miss-rhapsody-viewer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: viewer
+    container_name: eva-miss-rhapsody-viewer
+    restart: unless-stopped
+    ports:
+      - "${EVA_PORT:-8788}:8787"
+    environment:
+      EVA_READONLY: "true"
+      EVA_DB_PATH: /app/data/mv.db
+      EVA_THUMB_CACHE_DIR: /app/data/thumbs
+    volumes:
+      - ./data/mv.db:/app/data/mv.db:ro
+      - ./data/thumbs:/app/data/thumbs:ro
