@@ -158,18 +158,20 @@ def run_build_thumbs(
             WHERE {' AND '.join(where)}
             ORDER BY CASE WHEN sr.root_code = 'EVA_COVERS' THEN 0 ELSE 1 END, m.file_id ASC
         """
-        if limit is not None and limit > 0:
-            sql += " LIMIT ?"
-            params.append(int(limit))
         rows = conn.execute(sql, params).fetchall()
     finally:
         conn.close()
 
+    limit_desc = f"（最多處理 {limit} 張縮圖不完整的原圖）" if (limit is not None and limit > 0) else ""
     logger.info(
-        f"開始{'預覽' if dry_run else '批次產生'}縮圖：{len(rows)} 張原圖 × 寬度 {clean_widths}（目錄：{settings.thumb_cache_dir}）"
+        f"開始{'預覽' if dry_run else '批次產生'}縮圖：候選 {len(rows)} 張原圖 × 寬度 {clean_widths}{limit_desc}（目錄：{settings.thumb_cache_dir}）"
     )
 
+    processed_incomplete = 0
     for row in rows:
+        if limit is not None and limit > 0 and processed_incomplete >= limit:
+            break
+
         rep.covers_scanned += 1
         rel = str(row["relative_path"])
         src_path = resolve_cover_source_path(
@@ -183,6 +185,8 @@ def run_build_thumbs(
             logger.debug(f"找不到封面原圖，跳過：{rel}")
             continue
 
+        # 先判斷此原圖有哪些寬度尚缺或過期（--limit 僅計算縮圖不完整的原圖）
+        pending_widths: list[tuple[int, Path]] = []
         for w in clean_widths:
             try:
                 cache_file = build_thumb_cache_path(settings.thumb_cache_dir, rel, w)
@@ -193,8 +197,14 @@ def run_build_thumbs(
 
             if not force and is_thumb_fresh(src_path, cache_file):
                 rep.skipped_fresh += 1
-                continue
+            else:
+                pending_widths.append((w, cache_file))
 
+        if not pending_widths:
+            continue
+
+        processed_incomplete += 1
+        for w, cache_file in pending_widths:
             if dry_run:
                 rep.generated += 1
                 logger.debug(f"[DRY-RUN] 將產生縮圖：{cache_file}")

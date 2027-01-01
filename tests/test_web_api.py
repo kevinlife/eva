@@ -328,6 +328,38 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(rep.generated, 2)
         self.assertEqual(rep.errors, 0)
 
+        # 驗證 --limit 只計算「縮圖不完整」的原圖（已完整的會被自動跳過）
+        cov2 = self.settings.cover_dir / "A" / "ABP" / "ABP-001" / "ABP-001.jpg"
+        cov2.parent.mkdir(parents=True, exist_ok=True)
+        cov2.write_bytes(b"\xff\xd8\xff\xe0TEST2")
+        conn = connect_db(self.db_path)
+        with EvaWriter(conn=conn, auto_fts=False) as w:
+            roots = {str(r["root_code"]): int(r["root_id"]) for r in conn.execute("SELECT root_code, root_id FROM storage_roots")}
+            v2, _ = w.find_or_create_coded_video("ABP-001")
+            w.upsert_media_file_and_location(
+                video_id=v2,
+                storage_root_id=roots["EVA_COVERS"],
+                relative_path="A/ABP/ABP-001/ABP-001.jpg",
+                size_bytes=cov2.stat().st_size,
+                asset_type="cover",
+            )
+        conn.close()
+        # 假裝第一張 (SNOS-535) 兩種寬度都已經是最新的快取
+        for width in (320, 560):
+            cf = build_thumb_cache_path(self.settings.thumb_cache_dir, "S/SNOS/SNOS-535/SNOS-535.jpg", width)
+            cf.parent.mkdir(parents=True, exist_ok=True)
+            cf.write_bytes(b"WEBP")
+        rep_lim = run_build_thumbs(
+            self.settings,
+            self.logger,
+            dry_run=True,
+            widths=(320, 560),
+            limit=1,
+        )
+        self.assertEqual(rep_lim.covers_scanned, 2)
+        self.assertEqual(rep_lim.skipped_fresh, 2)
+        self.assertEqual(rep_lim.generated, 2)
+
     def test_readonly_mode_and_export_viewer(self) -> None:
         from eva.services.viewer_exporter import run_export_viewer
 

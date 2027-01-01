@@ -128,7 +128,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default=",".join(str(w) for w in DEFAULT_THUMB_WIDTHS),
         help="逗號分隔縮圖寬度清單，例：320,560,960（預設：320,560,960）。",
     )
-    p_th.add_argument("--limit", type=int, default=None, help="限制最多處理的原圖張數。")
+    p_th.add_argument("--limit", type=int, default=None, help="限制最多處理多少張「縮圖不完整」的原圖（自動略過已完成者）。")
     p_th.add_argument("--code", type=str, default=None, help="僅處理指定單一番號。")
     p_th.add_argument("--force", action="store_true", help="強制重建已存在的縮圖快取。")
 
