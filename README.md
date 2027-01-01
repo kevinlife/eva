@@ -54,19 +54,24 @@
 ## 二、快速開始與組態說明
 
 ### 1. 環境變數（純 `.env`）
-- 開發環境（DEV）：`/vol1/1000/Share/_env/Eva.dev.env`
-- 正式環境（Production）：部署根目錄下固定命名為 `.env`
-- 範本檔案：[.env.example](.env.example)
+- **開發環境（DEV）**：`/vol1/1000/Share/_env/Eva.dev.env`（權限 `0600`）
+- **正式環境（Production）**：固定放置於部署根目錄下 `/vol1/1000/Share/_prd/Eva/.env`（未追蹤檔案，`git pull` 不會覆蓋，避免誤跑 `git clean -fdx` 刪除）
+- **範本檔案**：[.env.example](.env.example)
 
 ```bash
-cp .env.example .env
-# 依環境調整 EVA_DB_PATH、EVA_COVER_DIR、EVA_THUMB_CACHE_DIR、EVA_AVS_ROOT 等路徑
+# 正式環境建立 .env
+cp /vol1/1000/Share/_env/Eva.dev.env /vol1/1000/Share/_prd/Eva/.env
+chmod 600 /vol1/1000/Share/_prd/Eva/.env
+# 請將 EVA_DB_PATH 與 EVA_BACKUP_DIR 調整指向 /vol1/1000/Share/_prd/Eva/data/mv.db 與 /vol1/1000/Share/_prd/Eva/backups
 ```
 
 ### 2. Docker Compose 正式部署（完整管理版）
 ```bash
+cd /vol1/1000/Share/_prd/Eva
 docker compose up -d --build
 ```
+- 正式部署根目錄：`/vol1/1000/Share/_prd/Eva`
+- 日後更新正式環境：`cd /vol1/1000/Share/_prd/Eva && git pull && docker compose up -d --build`
 - 預設對外埠號：**`8788`**（可用 `EVA_PORT` 覆寫）
 - 健康檢查：`http://<HOST-IP>:8788/api/health`
 - 容器內已內建 `Pillow`，自動支援即時與批次 WebP 縮圖。
