@@ -26,8 +26,8 @@
   - 實體位置採 **Append-Only Provenance**（只增不刪，完整留存搬移歷史與遷移時間軸）。
   - 支援人工編輯 Metadata 並鎖定（`is_metadata_locked = 1`），保護不被自動爬蟲覆蓋。
 - **冷熱分離封面與鏡像 WebP 縮圖**：
-  - 封面原圖統一存放於 `EVA_COVERS`（`/vol1/1000/Share/AVS`），即使冷儲存 NAS 離線仍可正常顯示。
-  - 縮圖快取存放於 `EVA_THUMB_CACHE_DIR`（`/vol1/1000/Share/AVS/.thumbs/`），維持與 `EVA_COVERS` 相同的 **鏡像子目錄結構**（例：`.thumbs/S/SNOS/SNOS-535/1490442L_C_w560.webp`）。
+  - 封面原圖統一存放於 `EVA_COVERS`（由 `EVA_COVER_DIR` / `EVA_HOST_COVER_DIR` 指定），即使冷儲存 NAS 離線仍可正常顯示。
+  - 縮圖快取存放於 `EVA_THUMB_CACHE_DIR`（`<cover_dir>/.thumbs/`），維持與 `EVA_COVERS` 相同的 **鏡像子目錄結構**（例：`.thumbs/S/SNOS/SNOS-535/1490442L_C_w560.webp`）。
 - **唯讀查詢模式（`EVA_READONLY=true` / `--readonly`）**：
   - 後端所有 `POST` / `PATCH` 與 `/api/triage*` 一律回傳 `403 Forbidden`。
   - 前端自動隱藏「待識別轉正」、「NAS 掃描」、「編輯／鎖定／設為主封面」與「熱備份」按鈕，並將「系統維運」切換為「典藏統計」。
@@ -56,23 +56,23 @@
 ## 二、快速開始與組態說明
 
 ### 1. 環境變數（純 `.env`）
-- **開發環境（DEV）**：`/vol1/1000/Share/_env/Eva.dev.env`（權限 `0600`）
-- **正式環境（Production）**：固定放置於部署根目錄下 `/vol1/1000/Share/_prd/Eva/.env`（未追蹤檔案，`git pull` 不會覆蓋，避免誤跑 `git clean -fdx` 刪除）
+- **開發環境（DEV）**：集中管理目錄下的 `Eva.dev.env`（權限 `0600`）
+- **正式環境（Production）**：固定放置於部署根目錄下的 `.env`（未追蹤檔案，`git pull` 不會覆蓋）
 - **範本檔案**：[.env.example](.env.example)
 
 ```bash
-cp /vol1/1000/Share/_env/Eva.dev.env /vol1/1000/Share/_prd/Eva/.env
-chmod 600 /vol1/1000/Share/_prd/Eva/.env
-# 請將 EVA_DB_PATH 與 EVA_BACKUP_DIR 調整指向 /vol1/1000/Share/_prd/Eva/data/mv.db 與 /vol1/1000/Share/_prd/Eva/backups
+cp .env.example .env
+chmod 600 .env
+# 依實際環境填入 EVA_HOST_COVER_DIR、EVA_HOST_AVS_ROOT、EVA_HOST_LOG_DIR 等主機路徑
 ```
 
 ### 2. Docker Compose 正式部署（完整管理版）
 ```bash
-cd /vol1/1000/Share/_prd/Eva
+cd /path/to/prod/Eva
 docker compose up -d --build
 ```
-- 正式部署根目錄：`/vol1/1000/Share/_prd/Eva`
-- 日後更新正式環境：`cd /vol1/1000/Share/_prd/Eva && git pull && docker compose up -d --build`
+- `docker-compose.yml` 內部統一使用通用容器路徑（`/app/data`、`/app/backups`、`/app/covers`、`/app/avs`、`/app/logs`），主機端真實路徑一律由 `.env` 注入。
+- 日後更新正式環境：`git pull && docker compose up -d --build`
 - 預設對外埠號：**`8788`**（可用 `EVA_PORT` 覆寫）
 - 健康檢查：`http://<HOST-IP>:8788/api/health`
 - 容器內已內建 `Pillow`，自動支援即時與批次 WebP 縮圖。
@@ -82,9 +82,11 @@ docker compose up -d --build
 docker compose ps
 docker compose logs -f --tail=50
 
-# 預熱全庫鏡像縮圖（建議先 --dry-run 預覽）
-docker exec eva-miss-rhapsody python3 eva_cli.py thumbs --dry-run
-docker exec eva-miss-rhapsody python3 eva_cli.py thumbs --apply
+# 預熱全庫鏡像縮圖（建議先 --dry-run 預覽，日誌寫入 /app/logs 對應之主機目錄）
+docker exec eva-miss-rhapsody python3 eva_cli.py thumbs --dry-run \
+  --logfile '/app/logs/{program}_thumbs_{timestamp}.log'
+docker exec eva-miss-rhapsody python3 eva_cli.py thumbs --apply \
+  --logfile '/app/logs/{program}_thumbs_{timestamp}.log'
 ```
 
 ### 3. 原生啟動（零外部依賴）

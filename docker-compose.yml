@@ -10,13 +10,13 @@ services:
     environment:
       EVA_DB_PATH: /app/data/mv.db
       EVA_BACKUP_DIR: /app/backups
-      EVA_COVER_DIR: /vol1/1000/Share/AVS
-      EVA_THUMB_CACHE_DIR: /vol1/1000/Share/AVS/.thumbs
-      EVA_AVS_ROOT: /vol02/1000-0-85ffee02/AVS
-      EVA_SCAN_ALPHA_ONLY: "true"
+      EVA_COVER_DIR: /app/covers
+      EVA_THUMB_CACHE_DIR: /app/covers/.thumbs
+      EVA_AVS_ROOT: /app/avs
+      EVA_SCAN_ALPHA_ONLY: "${EVA_SCAN_ALPHA_ONLY:-true}"
     volumes:
       - ./data:/app/data
       - ./backups:/app/backups
-      - /vol1/1000/Share/AVS:/vol1/1000/Share/AVS
-      - /vol02/1000-0-85ffee02/AVS:/vol02/1000-0-85ffee02/AVS:ro
-      - /vol1/1000/Share/Syslog/schedule/Eva:/vol1/1000/Share/Syslog/schedule/Eva
+      - "${EVA_HOST_COVER_DIR:-./covers}:/app/covers"
+      - "${EVA_HOST_AVS_ROOT:-./avs}:/app/avs:ro"
+      - "${EVA_HOST_LOG_DIR:-./logs}:/app/logs"

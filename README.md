@@ -27,8 +27,8 @@ Personal media archive (`mv.db`), multi-source magnet aggregation, append-only p
   - **Append-Only Provenance**: `physical_locations` records are never hard-deleted; moves and removals update states and append transition events.
   - **Manual Metadata Lock**: setting `is_metadata_locked = 1` prevents automated crawlers from overwriting manual edits.
 - **Cold/Hot Cover Separation & Mirrored WebP Thumbnails**:
-  - Original covers are stored under `EVA_COVERS` (`/vol1/1000/Share/AVS`), keeping covers accessible even when the cold-storage NAS is powered off.
-  - Thumbnail caches under `EVA_THUMB_CACHE_DIR` (`/vol1/1000/Share/AVS/.thumbs/`) mirror the exact subdirectory layout (e.g. `.thumbs/S/SNOS/SNOS-535/1490442L_C_w560.webp`).
+  - Original covers are stored under `EVA_COVERS` (configured via `EVA_COVER_DIR` / `EVA_HOST_COVER_DIR`), keeping covers accessible even when the cold-storage NAS is powered off.
+  - Thumbnail caches under `EVA_THUMB_CACHE_DIR` (`<cover_dir>/.thumbs/`) mirror the exact subdirectory layout (e.g. `.thumbs/S/SNOS/SNOS-535/1490442L_C_w560.webp`).
 - **Read-Only Query Mode (`EVA_READONLY=true` / `--readonly`)**:
   - All `POST`, `PATCH`, and `/api/triage*` endpoints return `403 Forbidden`.
   - The frontend automatically hides management controls (Triage, NAS Scan, Edit/Lock/Set Primary Cover, Backup) and renames System Ops to Archive Stats.
@@ -57,23 +57,23 @@ Plain-text output to `stdout` (no JSON console/log output). Supports `--logfile`
 ## 2. Quick Start & Configuration
 
 ### Environment Variables (Pure `.env`)
-- **Development (DEV)**: `/vol1/1000/Share/_env/Eva.dev.env` (`0600`)
-- **Production**: Fixed path at deployment root `/vol1/1000/Share/_prd/Eva/.env` (untracked by Git, preserved across `git pull`, safe from `git clean -fdx` when managed properly)
+- **Development (DEV)**: Centralized env file (e.g. `<env_dir>/Eva.dev.env`, mode `0600`)
+- **Production**: Fixed path `.env` at the deployment root (untracked by Git, preserved across `git pull`)
 - **Template**: [.env.example](.env.example)
 
 ```bash
-cp /vol1/1000/Share/_env/Eva.dev.env /vol1/1000/Share/_prd/Eva/.env
-chmod 600 /vol1/1000/Share/_prd/Eva/.env
-# Update EVA_DB_PATH and EVA_BACKUP_DIR to point to /vol1/1000/Share/_prd/Eva/data/mv.db and /vol1/1000/Share/_prd/Eva/backups
+cp .env.example .env
+chmod 600 .env
+# Set EVA_HOST_COVER_DIR, EVA_HOST_AVS_ROOT, EVA_HOST_LOG_DIR to your actual host paths
 ```
 
 ### Docker Compose Production Deployment (Full Management Edition)
 ```bash
-cd /vol1/1000/Share/_prd/Eva
+cd /path/to/prod/Eva
 docker compose up -d --build
 ```
-- Production root: `/vol1/1000/Share/_prd/Eva`
-- Upgrade workflow: `cd /vol1/1000/Share/_prd/Eva && git pull && docker compose up -d --build`
+- `docker-compose.yml` uses generic container paths (`/app/data`, `/app/backups`, `/app/covers`, `/app/avs`, `/app/logs`) and reads host paths from `.env`.
+- Upgrade workflow: `git pull && docker compose up -d --build`
 - Default host port: **`8788`** (override with `EVA_PORT`)
 - Health check: `http://<HOST-IP>:8788/api/health`
 - `Pillow` is pre-installed in the image for on-demand and batch WebP thumbnails.
@@ -83,9 +83,11 @@ docker compose up -d --build
 docker compose ps
 docker compose logs -f --tail=50
 
-# Pre-generate mirrored thumbnails (dry-run first)
-docker exec eva-miss-rhapsody python3 eva_cli.py thumbs --dry-run
-docker exec eva-miss-rhapsody python3 eva_cli.py thumbs --apply
+# Pre-generate mirrored thumbnails (dry-run first, with host-mounted /app/logs)
+docker exec eva-miss-rhapsody python3 eva_cli.py thumbs --dry-run \
+  --logfile '/app/logs/{program}_thumbs_{timestamp}.log'
+docker exec eva-miss-rhapsody python3 eva_cli.py thumbs --apply \
+  --logfile '/app/logs/{program}_thumbs_{timestamp}.log'
 ```
 
 ### Standalone Launch (Zero External Dependencies)

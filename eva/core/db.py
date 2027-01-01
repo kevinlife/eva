@@ -49,12 +49,13 @@ def connect_db(
 
 
 def ensure_storage_roots(conn: sqlite3.Connection, settings: EvaSettings) -> dict[str, int]:
-    """確保 JCD_AVS 指向目前 NAS 掛載路徑，並註冊 EVA_COVERS 供無庫存封面使用。"""
+    """確保 JCD_AVS 與 EVA_COVERS 已註冊；容器內通用掛載路徑（/app/*）不覆寫 DB 內既有的真實主機路徑。"""
     avs_path = str(settings.avs_root)
+    is_container_avs = avs_path == "/app/avs" or avs_path.startswith("/app/avs/")
     row = conn.execute(
         "SELECT root_id, nas_linux_path FROM storage_roots WHERE root_code = 'JCD_AVS'"
     ).fetchone()
-    if row and row["nas_linux_path"] != avs_path:
+    if row and row["nas_linux_path"] != avs_path and not (is_container_avs and row["nas_linux_path"]):
         conn.execute(
             """
             UPDATE storage_roots
@@ -65,25 +66,31 @@ def ensure_storage_roots(conn: sqlite3.Connection, settings: EvaSettings) -> dic
         )
 
     cover_path = str(settings.cover_dir)
-    conn.execute(
-        """
-        INSERT OR IGNORE INTO storage_roots (
-            root_code, display_name, nas_linux_path, smb_unc_path, macos_smb_path,
-            pool_group, is_active, is_legacy, notes
-        ) VALUES (?, ?, ?, NULL, NULL, ?, 1, 0, ?)
-        """,
-        (
-            "EVA_COVERS",
-            "本機封面庫 (AVS)",
-            cover_path,
-            "eva_covers",
-            "本機長開封面原圖與縮圖根目錄（與 SPA AVS 相同目錄結構）",
-        ),
-    )
-    conn.execute(
-        "UPDATE storage_roots SET nas_linux_path = ? WHERE root_code = 'EVA_COVERS'",
-        (cover_path,),
-    )
+    is_container_cover = cover_path == "/app/covers" or cover_path.startswith("/app/covers/")
+    cov_row = conn.execute(
+        "SELECT root_id, nas_linux_path FROM storage_roots WHERE root_code = 'EVA_COVERS'"
+    ).fetchone()
+    if cov_row is None:
+        conn.execute(
+            """
+            INSERT INTO storage_roots (
+                root_code, display_name, nas_linux_path, smb_unc_path, macos_smb_path,
+                pool_group, is_active, is_legacy, notes
+            ) VALUES (?, ?, ?, NULL, NULL, ?, 1, 0, ?)
+            """,
+            (
+                "EVA_COVERS",
+                "本機封面庫 (AVS)",
+                cover_path,
+                "eva_covers",
+                "本機長開封面原圖與縮圖根目錄（與 SPA AVS 相同目錄結構）",
+            ),
+        )
+    elif cov_row["nas_linux_path"] != cover_path and not (is_container_cover and cov_row["nas_linux_path"]):
+        conn.execute(
+            "UPDATE storage_roots SET nas_linux_path = ? WHERE root_code = 'EVA_COVERS'",
+            (cover_path,),
+        )
 
     return {
         str(r["root_code"]): int(r["root_id"])
