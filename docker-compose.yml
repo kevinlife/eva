@@ -19,3 +19,4 @@ services:
       - ./backups:/app/backups
       - /vol1/1000/Share/AVS:/vol1/1000/Share/AVS
       - /vol02/1000-0-85ffee02/AVS:/vol02/1000-0-85ffee02/AVS:ro
+      - /vol1/1000/Share/Syslog/schedule/Eva:/vol1/1000/Share/Syslog/schedule/Eva
