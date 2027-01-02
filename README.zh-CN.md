@@ -74,6 +74,7 @@ cd /path/to/prod/Eva
 docker compose up -d --build
 ```
 - `docker-compose.yml` 内部统一使用通用容器路径（`/app/data`、`/app/backups`、`/app/covers`、`/app/avs`、`/app/logs`），主机端真实路径一律由 `.env` 注入。
+- 若冷存储为可能离线的 CIFS/SMB 挂载点，可在 `.env` 设置父层本机目录 `EVA_HOST_AVS_MOUNT` 与对应的 `EVA_CONTAINER_AVS_ROOT`；通过 `rslave` 挂载传播可确保冷存储关机时容器仍能正常启动，上线重新挂载后自动恢复可见。
 - 日后更新正式环境：`git pull && docker compose up -d --build`
 - 默认对外端口：**`8788`**（可用 `EVA_PORT` 覆写）
 - 健康检查：`http://<HOST-IP>:8788/api/health`

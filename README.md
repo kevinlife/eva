@@ -75,6 +75,7 @@ cd /path/to/prod/Eva
 docker compose up -d --build
 ```
 - `docker-compose.yml` uses generic container paths (`/app/data`, `/app/backups`, `/app/covers`, `/app/avs`, `/app/logs`) and reads host paths from `.env`.
+- For cold-storage CIFS/SMB shares that may be powered off, set `EVA_HOST_AVS_MOUNT` to the local parent mount directory and `EVA_CONTAINER_AVS_ROOT` accordingly; the bind mount uses `rslave` propagation so the container starts cleanly even while cold storage is offline and picks it up automatically once mounted.
 - Upgrade workflow: `git pull && docker compose up -d --build`
 - Default host port: **`8788`** (override with `EVA_PORT`)
 - Health check: `http://<HOST-IP>:8788/api/health`
