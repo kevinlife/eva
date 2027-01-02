@@ -23,12 +23,10 @@ import type {
   SearchQueryParams,
   SortOption,
   StockFilter,
-  VisualStyle,
 } from '../types/eva';
 
 export interface SearchFilterBarProps {
   readonly query: SearchQueryParams;
-  readonly visualStyle: VisualStyle;
   readonly layoutMode: LayoutMode;
   readonly isFoldableViewport: boolean;
   readonly availableRoots: readonly { readonly root_code: string; readonly display_name: string }[];
@@ -43,7 +41,6 @@ export interface SearchFilterBarProps {
 
 export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
   query,
-  visualStyle,
   layoutMode,
   isFoldableViewport,
   availableRoots,
@@ -54,7 +51,6 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const isHealing = visualStyle === 'healing';
   const showPathJump = looksLikePath(query.q);
 
   useEffect(() => {
@@ -91,10 +87,10 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
 
   const qualityFlags: readonly {
     readonly key:
-      | 'is_4k'
-      | 'is_ch_sub'
       | 'is_ltx'
+      | 'is_4k'
       | 'is_uncensored'
+      | 'is_ch_sub'
       | 'has_cover'
       | 'multi_file'
       | 'code_only';
@@ -102,24 +98,24 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
     readonly activeTone: string;
   }[] = [
     {
-      key: 'is_4k',
-      label: '4K',
-      activeTone: 'border-accent bg-accent text-white dark:border-accent dark:bg-accent dark:text-canvas',
-    },
-    {
-      key: 'is_ch_sub',
-      label: '中字',
-      activeTone: 'border-gold bg-gold text-white dark:border-gold dark:bg-gold dark:text-canvas',
-    },
-    {
       key: 'is_ltx',
       label: '清晰無碼',
       activeTone: 'border-ltx bg-ltx text-white dark:border-ltx dark:bg-ltx dark:text-canvas',
     },
     {
+      key: 'is_4k',
+      label: '4K',
+      activeTone: 'border-accent bg-accent text-white dark:border-accent dark:bg-accent dark:text-canvas',
+    },
+    {
       key: 'is_uncensored',
       label: '無碼',
       activeTone: 'border-ltx/70 bg-ltx-soft text-ltx dark:border-ltx/70 dark:bg-ltx-soft dark:text-ltx',
+    },
+    {
+      key: 'is_ch_sub',
+      label: '中字',
+      activeTone: 'border-gold bg-gold text-white dark:border-gold dark:bg-gold dark:text-canvas',
     },
     {
       key: 'has_cover',
@@ -144,11 +140,7 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
       className="space-y-3"
     >
       {/* 主搜尋膠囊 / 指令欄 */}
-      <div
-        className={`relative flex items-center gap-2 rounded-theme-input border border-hairline bg-surface px-4 py-2.5 shadow-theme-input transition-all focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20 dark:border-hairline dark:bg-surface sm:py-3 ${
-          isHealing ? '' : 'focus-within:border-gold focus-within:ring-gold/20'
-        }`}
-      >
+      <div className="relative flex items-center gap-2 rounded-theme-input border border-hairline bg-surface px-4 py-2.5 shadow-theme-input transition-all focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20 dark:border-hairline dark:bg-surface sm:py-3">
         <Search className="h-4 w-4 shrink-0 text-ink-muted dark:text-ink-muted sm:h-5 sm:w-5" />
         <input
           ref={inputRef}
@@ -194,9 +186,9 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
         </div>
       )}
 
-      {/* 橫向可滑動快速篩選膠囊（手機 / Pixel Fold 11 / 桌面皆流暢） */}
+      {/* 快速篩選膠囊（全裝置自動折行，確保手機 / Pixel Fold / 桌面皆完整可見） */}
       <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-visible lg:pb-0">
+        <div className="flex flex-wrap items-center gap-1.5">
           {STOCK_FILTER_OPTIONS.map((opt) => {
             const active = query.stock === opt.id;
             return (

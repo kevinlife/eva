@@ -1,4 +1,6 @@
 import type {
+  DownloadSubmitPayload,
+  DownloadSubmitResponse,
   HealthResponse,
   LocationLookupResponse,
   OverviewStatsResponse,
@@ -176,4 +178,13 @@ export function triggerDbBackup(): Promise<{
   readonly created_at: string;
 }> {
   return requestJson('/api/ops/backup', { method: 'POST', body: '{}' });
+}
+
+export function submitMagnetDownload(
+  payload: DownloadSubmitPayload
+): Promise<DownloadSubmitResponse> {
+  return requestJson<DownloadSubmitResponse>('/api/downloads/submit', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 }

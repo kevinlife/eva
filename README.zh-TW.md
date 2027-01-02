@@ -9,16 +9,16 @@
 ## 一、功能總覽
 
 ### 1. Web 查詢系統「小姐姐狂想曲」
-- **雙視覺風格即時切換 ＋ 亮／暗雙模式**：
-  - **風格一：極簡溫潤治癒美學（Healing）** — 晨霧奶白（`#F6F4EF`）／深夜助眠深藍黑（`#0D111A`）、`28px` 有機大圓角、絲滑漸變呼吸光球、微擬物觸感按鈕。
-  - **風格二：絲絨映畫典藏誌（Velvet Atelier）** — 典藏象牙紙（`#FAF6F0`）／天鵝絨黑曜（`#100E12`）、襯線標題、香檳金懸停邊框與高密度海報牆。
+- **極簡溫潤治癒美學（亮／暗雙模式）**：
+  - 晨霧奶白（`#F6F4EF`）／深夜助眠深藍黑（`#0D111A`）、`28px` 有機大圓角、絲滑漸變呼吸光球、微擬物觸感按鈕。
 - **三形態響應式自適應佈局**：
   - **電腦桌面（`≥ 1180px`）**：水平置中寬幅舞台（`1280px`/`1320px`）＋網格／清單切換＋右側滑出詳情抽屜（支援 `#video=<id>` 深度連結、`/` 快捷搜尋、`Esc` 關閉）。
   - **平板／Pixel Fold 11 展開內屏（`720px–1179px`）**：自動切換為 **雙欄主從工作台**（左欄檢索清單 ＋ 右欄常駐即時詳情）。
   - **行動裝置／Pixel Fold 11 摺疊封面屏（`< 720px`）**：單欄高觸控卡片流、一鍵複製路徑／最佳磁力按鈕、底部懸浮導覽塢。
 - **高速檢索與篩選**：
   - 支援番號（含舊碼變體與壓縮鍵）、演員、中日文片名、片商、發行日區間與儲存池篩選（SQLite FTS5 Trigram 二階段查詢）。
-  - 快速篩選列：**`全部作品`、`NAS 在庫`、`僅磁力`、`在庫＋磁力`、`無庫存紀錄`**，以及品質與資產條件：**`4K` ＞ `中字` ＞ `清晰無碼` ＞ `無碼` ＞ `僅封面` ＞ `多檔版本` ＞ `缺片名` ＞ `FC2`**。
+  - 快速篩選列：**`全部作品`、`NAS 在庫`、`僅磁力`、`在庫＋磁力`、`無庫存紀錄`**，以及品質與資產條件（與後端權重邏輯一致，全裝置自動折行顯示）：**`清晰無碼` ＞ `4K` ＞ `無碼` ＞ `中字` ＞ `僅封面` ＞ `多檔版本` ＞ `缺片名` ＞ `FC2`**。
+  - **一鍵磁力下載（僅非唯讀＋無 NAS 在庫作品顯示）**：磁力卡片提供 **「Aria2 下載」** 與 **「115lite 下載」** 按鈕，點擊先彈出二次確認視窗（`POST /api/downloads/submit` 具唯讀與在庫雙重防呆）。
   - 智慧路徑偵測：主搜尋欄貼上 `/`、`\\` 或 `CACHEDEV` 片段時，自動提示一鍵跳轉「舊路徑反查」。
 - **領域約定與資料不變量**：
   - `_C` 代表中文字幕（`is_ch_sub = 1`）。
@@ -41,7 +41,7 @@
 | `python3 eva_cli.py stats` | 顯示 `mv.db` 健康度與筆數摘要 |
 | `python3 eva_cli.py scan --dry-run \| --apply [--root CODE\|all] [--reconcile-csd-prefix PFX] [--backfill-hash]` | 增量掃描主庫或獨立集群（如 `JCD_FC2`），支援跨池搬移認領與消失／missing 留痕 |
 | `python3 eva_cli.py dedup --dry-run \| --apply [--levels L1,L2]` | 分層影片去重（L1/L2 可移除，L3 僅報告，L4 分段嚴格保護） |
-| `python3 eva_cli.py enrich [--metadata] [--cover] [--upgrade-small-covers] [--min-cover-width 400] [--code X] [--limit N] [--dry-run]` | 透過多來源 Fallback 鏈（含 `fc2db` FC2 片名與封面補完）補齊缺漏 Metadata、下載封面，並可選重抓升級低解析度小封面 |
+| `python3 eva_cli.py enrich [--metadata] [--cover] [--upgrade-small-covers] [--min-cover-width 400] [--code X] [--limit N] [--dry-run]` | 透過多來源 Fallback 鏈補齊缺漏 Metadata（`FC2` 自動聯合查詢 `javdb + fc2 + fc2db` 並支援 WebP 封面）、自動升級 `jdbstatic.com/thumbs/` → `/covers/` 大圖、下載封面，並可選重抓升級低解析度小封面 |
 | `python3 eva_cli.py fetch [tophot:10 \| topnew:10 \| id:CODE \| actors:NAME]` | 自 JAV-Pilot 抓取磁力與 Metadata 寫入 `mv.db` |
 | `python3 eva_cli.py magnet id:CODE \| actors:NAME` | 查詢最佳磁力與 NAS 在庫狀態 |
 | `python3 eva_cli.py download id:CODE \| actors:NAME[:N] [--dltool 115lite\|aria2]` | 將 BestChoice 磁力送出至下載器 |
@@ -73,7 +73,7 @@ chmod 600 .env
 cd /path/to/prod/Eva
 docker compose up -d --build
 ```
-- `docker-compose.yml` 內部統一使用通用容器路徑（`/app/data`、`/app/backups`、`/app/covers`、`/app/avs`、`/app/logs`），主機端真實路徑一律由 `.env` 注入。
+- `docker-compose.yml` 內部統一使用通用容器路徑（`/app/data`、`/app/backups`、`/app/covers`、`/app/avs`、`/app/logs`），主機端真實路徑與選填下載器變數（`ARIA2_*`、`LITE115_*`）一律由 `.env` 注入透傳。
 - 若冷儲存為可能離線的 CIFS/SMB 掛載點，可於 `.env` 設定父層本機目錄 `EVA_HOST_AVS_MOUNT` 與對應的 `EVA_CONTAINER_AVS_ROOT`；透過 `rslave` 掛載傳播可確保冷儲存關機時容器仍能正常啟動，上線重新掛載後自動恢復可見。
 - 日後更新正式環境：`git pull && docker compose up -d --build`
 - 預設對外埠號：**`8788`**（可用 `EVA_PORT` 覆寫）

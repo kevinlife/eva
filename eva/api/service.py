@@ -85,6 +85,10 @@ class EvaService:
             "db": str(self.settings.db_path),
             "db_exists": self.settings.db_path.is_file(),
             "readonly": self.readonly,
+            "downloaders": {
+                "aria2": bool(self.settings.aria2_rpc_url and self.settings.aria2_rpc_secret),
+                "lite115": bool(self.settings.lite115_mcp_url and self.settings.lite115_auth_header),
+            },
         }
 
     def get_overview_stats(self) -> dict[str, Any]:
@@ -1585,6 +1589,47 @@ class EvaService:
         t = threading.Thread(target=_worker, name="eva-nas-scan", daemon=True)
         t.start()
         return {"status": "started", "started_at": started_at}
+
+    def submit_magnet_download(
+        self,
+        *,
+        tool: str,
+        magnet_uri: str,
+        video_id: int | None = None,
+        code: str = "",
+    ) -> dict[str, Any]:
+        """送出單筆磁力下載至 Aria2 / 115lite（強制非唯讀且無現役 NAS 庫存）。"""
+        self._require_writable()
+        clean_tool = str(tool or "").strip().lower()
+        if clean_tool not in ("aria2", "115lite"):
+            raise ValueError(f"不支援的下載方式：{tool}")
+        uri = str(magnet_uri or "").strip()
+        if not uri.lower().startswith("magnet:?"):
+            raise ValueError("無效的磁力連結格式（必須以 magnet:? 開頭）")
+
+        if video_id is not None:
+            conn = self._connect(read_only=True)
+            try:
+                cnt = int(
+                    conn.execute(
+                        "SELECT COUNT(*) FROM media_files WHERE video_id = ? AND asset_type = 'video' AND status = 'present'",
+                        (int(video_id),),
+                    ).fetchone()[0]
+                    or 0
+                )
+            finally:
+                conn.close()
+            if cnt > 0:
+                raise ValueError("此作品已在 NAS 在庫，不提供重複下載")
+
+        from eva.services.downloader import submit_single_magnet
+
+        return submit_single_magnet(
+            self.settings,
+            tool=clean_tool,
+            magnet_uri=uri,
+            code=code,
+        )
 
     def create_backup(self) -> dict[str, Any]:
         self._require_writable()

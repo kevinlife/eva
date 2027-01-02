@@ -254,6 +254,10 @@ class TestSourcesEnricherDownloader(unittest.TestCase):
             upgrade_cover_url("https://c0.jdbstatic.com/covers/pq/PQX9a.jpg"),
             "https://c0.jdbstatic.com/covers/pq/PQX9a.jpg",
         )
+        self.assertEqual(
+            upgrade_cover_url("https://c0.jdbstatic.com/thumbs/vg/Vg0dq.jpg"),
+            "https://c0.jdbstatic.com/covers/vg/Vg0dq.jpg",
+        )
 
         # 建立最小有效 JPEG header (SOF0) 驗證解析度
         def fake_jpeg(w: int, h: int, pad: int = 30000) -> bytes:
@@ -309,6 +313,90 @@ class TestSourcesEnricherDownloader(unittest.TestCase):
         self.assertEqual(m2.release_date, "2018-10-12")
         self.assertEqual(m2.maker, "官方賣家")
         self.assertEqual(m2.cover_url, "https://storage12000.contents.fc2.com/file/1/b.jpg")
+
+        # 驗證 build_enrich_result 會剝離 [FC2-PPV-...] 前綴且 FC2 偏好 img.fc2db.net 封面
+        er_fc2 = build_enrich_result(
+            "jav_pilot",
+            "FC2-PPV-4668947",
+            [
+                {
+                    "code": "FC2-PPV-4668947",
+                    "title": "[FC2-PPV-4668947] 測試純淨標題",
+                    "cover": {"url": "https://c0.jdbstatic.com/thumbs/xx/abc.jpg"},
+                    "sources": [
+                        {
+                            "detail_url": "https://fc2db.net/work/4668947/",
+                            "images": [
+                                {"url": "https://img.fc2db.net/wp-content/uploads/2025/12/4668947.webp"}
+                            ],
+                        }
+                    ],
+                }
+            ],
+        )
+        self.assertEqual(er_fc2.metadata.title, "測試純淨標題")
+        self.assertEqual(
+            er_fc2.metadata.cover_url,
+            "https://img.fc2db.net/wp-content/uploads/2025/12/4668947.webp",
+        )
+
+    def test_submit_single_magnet_aria2_and_115lite(self) -> None:
+        import json
+        from eva.services.downloader import submit_single_magnet
+
+        with tempfile.TemporaryDirectory() as tmp:
+            st = _make_settings(Path(tmp))
+            st.aria2_rpc_url = "http://127.0.0.1:6800/jsonrpc"
+            st.aria2_rpc_secret = "dummy-secret"
+            st.aria2_download_dir = "/downloads"
+            st.lite115_mcp_url = "http://127.0.0.1:11510/mcp-server"
+            st.lite115_auth_header = "Bearer dummy-token"
+            st.lite115_save_dir_id = "0"
+
+            magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
+
+            class _FakeResp:
+                def __init__(self, body: bytes, sid: str | None = None):
+                    self._body = body
+                    self.headers = {"Mcp-Session-Id": sid} if sid else {}
+
+                def read(self) -> bytes:
+                    return self._body
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *args):
+                    return False
+
+            # Aria2 JSON-RPC
+            with patch(
+                "eva.services.downloader.urllib.request.urlopen",
+                return_value=_FakeResp(json.dumps({"jsonrpc": "2.0", "id": "eva-web", "result": "abc123gid"}).encode("utf-8")),
+            ):
+                res_a = submit_single_magnet(st, tool="aria2", magnet_uri=magnet, code="ABP-001")
+                self.assertTrue(res_a["ok"])
+                self.assertEqual(res_a["tool"], "aria2")
+                self.assertEqual(res_a["gid"], "abc123gid")
+
+            # 115lite MCP
+            mcp_replies = [
+                _FakeResp(json.dumps({"jsonrpc": "2.0", "id": 1, "result": {}}).encode("utf-8"), sid="sid-1"),
+                _FakeResp(b""),
+                _FakeResp(json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"content": []}}).encode("utf-8")),
+            ]
+            with patch(
+                "eva.services.downloader.urllib.request.urlopen",
+                side_effect=mcp_replies,
+            ):
+                res_l = submit_single_magnet(st, tool="115lite", magnet_uri=magnet, code="ABP-001")
+                self.assertTrue(res_l["ok"])
+                self.assertEqual(res_l["tool"], "115lite")
+
+            with self.assertRaises(ValueError):
+                submit_single_magnet(st, tool="unknown", magnet_uri=magnet)
+            with self.assertRaises(ValueError):
+                submit_single_magnet(st, tool="aria2", magnet_uri="https://example.com/not-magnet")
 
 
 if __name__ == "__main__":

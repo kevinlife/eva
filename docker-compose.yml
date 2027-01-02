@@ -14,6 +14,12 @@ services:
       EVA_THUMB_CACHE_DIR: /app/covers/.thumbs
       EVA_AVS_ROOT: "${EVA_CONTAINER_AVS_ROOT:-/app/avs}"
       EVA_SCAN_ALPHA_ONLY: "${EVA_SCAN_ALPHA_ONLY:-true}"
+      ARIA2_RPC_URL: "${ARIA2_RPC_URL:-}"
+      ARIA2_RPC_SECRET: "${ARIA2_RPC_SECRET:-}"
+      ARIA2_DOWNLOAD_DIR: "${ARIA2_DOWNLOAD_DIR:-/downloads}"
+      LITE115_MCP_URL: "${LITE115_MCP_URL:-}"
+      LITE115_AUTH_HEADER: "${LITE115_AUTH_HEADER:-}"
+      LITE115_SAVE_DIR_ID: "${LITE115_SAVE_DIR_ID:-0}"
     volumes:
       - ./data:/app/data
       - ./backups:/app/backups

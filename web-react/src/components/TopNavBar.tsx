@@ -5,7 +5,6 @@ import {
   FolderSearch,
   HardDrive,
   Moon,
-  Palette,
   RefreshCw,
   Search,
   Sparkles,
@@ -16,39 +15,32 @@ import {
   APP_BRAND,
   NAV_ITEMS,
   PATH_MODE_OPTIONS,
-  VISUAL_STYLE_OPTIONS,
   formatNumber,
 } from '../data/mockData';
-import type { ColorMode, OverviewStatsResponse, PathMode, VisualStyle } from '../types/eva';
+import type { ColorMode, OverviewStatsResponse, PathMode } from '../types/eva';
 
 export interface TopNavBarProps {
-  readonly visualStyle: VisualStyle;
   readonly colorMode: ColorMode;
   readonly pathMode: PathMode;
   readonly overview: OverviewStatsResponse | null;
   readonly scanRunning: boolean;
   readonly readonlyMode?: boolean;
-  readonly onToggleVisualStyle: () => void;
   readonly onToggleColorMode: () => void;
   readonly onChangePathMode: (mode: PathMode) => void;
   readonly onOpenScanModal: () => void;
 }
 
 export const TopNavBar: React.FC<TopNavBarProps> = ({
-  visualStyle,
   colorMode,
   pathMode,
   overview,
   scanRunning,
   readonlyMode = false,
-  onToggleVisualStyle,
   onToggleColorMode,
   onChangePathMode,
   onOpenScanModal,
 }) => {
   const location = useLocation();
-  const isHealing = visualStyle === 'healing';
-  const activeStyleMeta = VISUAL_STYLE_OPTIONS.find((s) => s.id === visualStyle);
   const visibleNavItems = readonlyMode
     ? NAV_ITEMS.filter((i) => i.to !== '/triage').map((i) =>
         i.to === '/ops' ? { ...i, label: '典藏統計' } : i
@@ -70,27 +62,15 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
 
   return (
     <header className="sticky top-0 z-30 w-full px-3 pt-2.5 sm:px-5 sm:pt-3">
-      <div
-        className={`mx-auto flex max-w-stage items-center justify-between gap-2 border border-hairline bg-surface/85 px-3.5 py-2.5 backdrop-blur-xl transition-all dark:border-hairline dark:bg-surface/85 sm:px-5 ${
-          isHealing
-            ? 'rounded-theme-card shadow-theme-card'
-            : 'rounded-theme-card shadow-sm'
-        }`}
-      >
+      <div className="mx-auto flex max-w-stage items-center justify-between gap-2 rounded-theme-card border border-hairline bg-surface/85 px-3.5 py-2.5 shadow-theme-card backdrop-blur-xl transition-all dark:border-hairline dark:bg-surface/85 sm:px-5">
         {/* 品牌 Logo（永遠為 <Link to="/"> 方便桌面與平板隨時回首頁） */}
         <Link
           to="/"
           className="group flex min-w-0 items-center gap-2.5 focus:outline-none"
         >
-          {isHealing ? (
-            <span className="rhapsody-orb-badge flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white shadow-theme-btn">
-              <Film className="h-4 w-4" />
-            </span>
-          ) : (
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-theme-pill border border-gold/50 bg-gold-soft text-gold dark:border-gold/40 dark:bg-gold-soft dark:text-gold">
-              <Film className="h-4 w-4" />
-            </span>
-          )}
+          <span className="rhapsody-orb-badge flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white shadow-theme-btn">
+            <Film className="h-4 w-4" />
+          </span>
           <div className="min-w-0">
             <div className="truncate font-display text-base font-bold tracking-tight text-ink transition-colors group-hover:text-accent dark:text-ink sm:text-lg">
               {APP_BRAND.title}
@@ -100,9 +80,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
                 ? `${formatNumber(overview.counts.total_videos)} WORKS · ${formatNumber(
                     overview.counts.nas_video_files
                   )} NAS`
-                : isHealing
-                  ? APP_BRAND.subtitleHealing
-                  : APP_BRAND.subtitleVelvet}
+                : APP_BRAND.subtitleHealing}
             </div>
           </div>
         </Link>
@@ -121,14 +99,10 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
               <Link
                 key={item.to}
                 to={item.to}
-                className={`tactile-press relative flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium transition-colors ${
-                  isHealing
-                    ? active
-                      ? 'rounded-full bg-accent text-white shadow-theme-btn dark:bg-accent dark:text-canvas'
-                      : 'rounded-full text-ink-muted hover:bg-subtle hover:text-ink dark:text-ink-muted dark:hover:bg-subtle dark:hover:text-ink'
-                    : active
-                      ? 'rounded-theme-pill text-ink after:absolute after:inset-x-2 after:-bottom-2.5 after:h-0.5 after:bg-gold dark:text-ink'
-                      : 'rounded-theme-pill text-ink-muted hover:text-ink dark:text-ink-muted dark:hover:text-ink'
+                className={`tactile-press relative flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
+                  active
+                    ? 'bg-accent text-white shadow-theme-btn dark:bg-accent dark:text-canvas'
+                    : 'text-ink-muted hover:bg-subtle hover:text-ink dark:text-ink-muted dark:hover:bg-subtle dark:hover:text-ink'
                 }`}
               >
                 {renderNavIcon(item.icon)}
@@ -138,7 +112,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
           })}
         </nav>
 
-        {/* 右側控制列：風格切換、亮暗模式、路徑格式、NAS 掃描 */}
+        {/* 右側控制列：路徑格式、亮暗模式、NAS 掃描 */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {/* 路徑格式切換（平板與桌面顯示） */}
           <div
@@ -164,18 +138,6 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
               );
             })}
           </div>
-
-          {/* 雙視覺風格即時切換（風格一 温潤治癒 ⇄ 風格二 絲絨映畫） */}
-          <button
-            type="button"
-            onClick={onToggleVisualStyle}
-            title={`目前：${activeStyleMeta?.name}（點擊切換視覺風格）`}
-            className="tactile-press flex items-center gap-1.5 rounded-theme-pill border border-hairline bg-subtle px-2.5 py-1.5 text-xs font-medium text-ink shadow-theme-btn hover:border-accent/50 dark:border-hairline dark:bg-subtle dark:text-ink"
-          >
-            <Palette className="h-3.5 w-3.5 text-accent dark:text-accent" />
-            <span className="hidden sm:inline">{activeStyleMeta?.name}</span>
-            <span className="sm:hidden">{activeStyleMeta?.shortName}</span>
-          </button>
 
           {/* 淺色／深夜模式切換 */}
           <button

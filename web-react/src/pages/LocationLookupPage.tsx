@@ -125,7 +125,7 @@ export const LocationLookupPage: React.FC<LocationLookupPageProps> = ({
                 return (
                   <article
                     key={hit.location_id}
-                    className="velvet-card-hover rounded-theme-card border border-hairline bg-surface p-4 shadow-theme-card dark:border-hairline dark:bg-surface"
+                    className="rounded-theme-card border border-hairline bg-surface p-4 shadow-theme-card dark:border-hairline dark:bg-surface"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">

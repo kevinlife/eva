@@ -15,6 +15,7 @@ export interface DetailDrawerProps {
   readonly onCopyText: (text: string, label: string) => void;
   readonly onSaveMetadata: (payload: VideoPatchPayload) => Promise<void>;
   readonly onOpenPromote?: (videoId: number) => void;
+  readonly onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }
 
 export const DetailDrawer: React.FC<DetailDrawerProps> = ({
@@ -30,6 +31,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
   onCopyText,
   onSaveMetadata,
   onOpenPromote,
+  onNotify,
 }) => {
   useEffect(() => {
     if (!open) return;
@@ -70,6 +72,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
           onCopyText={onCopyText}
           onSaveMetadata={onSaveMetadata}
           onOpenPromote={onOpenPromote}
+          onNotify={onNotify}
         />
       </div>
     </div>

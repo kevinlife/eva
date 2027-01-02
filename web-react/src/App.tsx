@@ -108,24 +108,14 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
 
   return (
     <div className={`relative min-h-dvh bg-canvas text-ink dark:bg-canvas dark:text-ink ${className}`}>
-      <AmbientOrb visualStyle={theme.visualStyle} />
+      <AmbientOrb />
 
       <TopNavBar
-        visualStyle={theme.visualStyle}
         colorMode={theme.colorMode}
         pathMode={theme.pathMode}
         overview={overview}
         scanRunning={Boolean(scanner.status?.running)}
         readonlyMode={readonlyMode}
-        onToggleVisualStyle={() => {
-          theme.toggleVisualStyle();
-          pushToast(
-            theme.visualStyle === 'healing'
-              ? '已切換至風格二：絲絨映畫典藏誌'
-              : '已切換至風格一：極簡溫潤治癒美學',
-            'info'
-          );
-        }}
         onToggleColorMode={theme.toggleColorMode}
         onChangePathMode={theme.setPathMode}
         onOpenScanModal={() => setScanModalOpen(true)}
@@ -138,7 +128,6 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
             path="/"
             element={
               <CatalogPage
-                visualStyle={theme.visualStyle}
                 pathMode={theme.pathMode}
                 layoutMode={theme.layoutMode}
                 viewport={viewport}
@@ -160,6 +149,7 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
                 onSaveMetadata={handleSaveMetadata}
                 onOpenPromote={setPromoteVideoId}
                 onCopyText={copyText}
+                onNotify={pushToast}
               />
             }
           />
@@ -203,7 +193,7 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
         </Routes>
       </main>
 
-      <MobileBottomDock visualStyle={theme.visualStyle} readonlyMode={readonlyMode} />
+      <MobileBottomDock readonlyMode={readonlyMode} />
 
       <DetailDrawer
         open={detailState.selectedId !== null && !isInlineSplitActive}
@@ -218,6 +208,7 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
         onCopyText={copyText}
         onSaveMetadata={handleSaveMetadata}
         onOpenPromote={setPromoteVideoId}
+        onNotify={pushToast}
       />
 
       {!readonlyMode && (

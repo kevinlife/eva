@@ -9,9 +9,8 @@ Personal media archive (`mv.db`), multi-source magnet aggregation, append-only p
 ## 1. Features
 
 ### Web Query System — "Miss Rhapsody Archive" (`小姐姐狂想曲`)
-- **Dual Visual Themes + Light/Dark Mode**:
-  - **Serene Tactile Sanctuary (`healing`)**: Morning Mist Cream (`#F6F4EF`) / Midnight Sleep Blue-Black (`#0D111A`), `28px` organic rounded corners, animated breathing gradient orb, and micro-neumorphic tactile buttons.
-  - **Velvet Cinema Atelier (`velvet`)**: Archival Ivory Paper (`#FAF6F0`) / Velvet Obsidian (`#100E12`), editorial serif titles, champagne gold hover borders, and high-density poster gallery.
+- **Serene Tactile Sanctuary Theme (Light/Dark Mode)**:
+  - Morning Mist Cream (`#F6F4EF`) / Midnight Sleep Blue-Black (`#0D111A`), `28px` organic rounded corners, animated breathing gradient orb, and micro-neumorphic tactile buttons.
 - **Three Responsive Layouts**:
   - **Desktop (`≥ 1180px`)**: Centered wide stage (`1280px` / `1320px`) with grid/list toggle and slide-over detail drawer (`#video=<id>` deep links, `/` search focus shortcut, `Esc` to close).
   - **Tablet / Pixel Fold 11 Unfolded (`720px–1179px`)**: Fold-aware dual-pane master-detail workspace (searchable list on the left, live detail inspector on the right).
@@ -19,7 +18,8 @@ Personal media archive (`mv.db`), multi-source magnet aggregation, append-only p
 - **Fast Search & Filtering**:
   - SQLite FTS5 Trigram two-stage search by catalog code (including legacy aliases & compact keys), actor, Chinese/Japanese title, maker, release date range, and storage pool.
   - Quick filters: **`All`**, **`In Stock`**, **`Magnet Only`**, **`Stock + Magnet`**, **`No Stock`**.
-  - Quality & asset pills (ordered): **`4K` > `Chinese Sub` (`中字`) > `High-Clarity Uncensored` (`清晰無碼` / `_LTX`) > `Uncensored` (`無碼`) > `Has Cover` (`僅封面`) > `Multi-File` > `Code Only` > `FC2`**.
+  - Quality & asset pills (ordered to match backend ranking logic, auto-wrapping across all viewports): **`High-Clarity Uncensored` (`清晰無碼` / `_LTX`) > `4K` > `Uncensored` (`無碼`) > `Chinese Sub` (`中字`) > `Has Cover` (`僅封面`) > `Multi-File` > `Code Only` > `FC2`**.
+  - **One-Click Magnet Download (Non-Read-Only + No NAS Stock Only)**: magnet entries on works without active NAS files show **`Aria2 Download`** and **`115lite Download`** buttons with a confirmation modal (`POST /api/downloads/submit`, backed by read-only and in-stock guards).
   - Smart path detection: pasting `/`, `\`, or `CACHEDEV` fragments prompts a one-click jump to **Location Reverse Lookup**.
 - **Domain Rules & Data Invariants**:
   - `_C` indicates Chinese subtitles (`is_ch_sub = 1`).
@@ -42,7 +42,7 @@ Plain-text output to `stdout` (no JSON console/log output). Supports `--logfile`
 | `python3 eva_cli.py stats` | Display `mv.db` health and table counts summary |
 | `python3 eva_cli.py scan --dry-run \| --apply [--root CODE\|all] [--reconcile-csd-prefix PFX] [--backfill-hash]` | Incremental scan of main AVS library or standalone clusters (e.g. `JCD_FC2`), cross-pool move detection, and deletion/missing tracking |
 | `python3 eva_cli.py dedup --dry-run \| --apply [--levels L1,L2]` | Tiered video deduplication (L1/L2 removable, L3 report-only, L4 multi-part protected) |
-| `python3 eva_cli.py enrich [--metadata] [--cover] [--upgrade-small-covers] [--min-cover-width 400] [--code X] [--limit N] [--dry-run]` | Enrich missing metadata (including `fc2db` support for FC2 titles/covers), download missing covers, and optionally upgrade low-resolution small covers via the multi-source fallback chain |
+| `python3 eva_cli.py enrich [--metadata] [--cover] [--upgrade-small-covers] [--min-cover-width 400] [--code X] [--limit N] [--dry-run]` | Enrich missing metadata (`FC2` auto-queries `javdb + fc2 + fc2db` with WebP cover support), auto-upgrade `jdbstatic.com/thumbs/` → `/covers/`, download missing covers, and optionally upgrade low-resolution small covers |
 | `python3 eva_cli.py fetch [tophot:10 \| topnew:10 \| id:CODE \| actors:NAME]` | Fetch magnets and metadata from JAV-Pilot into `mv.db` |
 | `python3 eva_cli.py magnet id:CODE \| actors:NAME` | Query best magnets and NAS stock status |
 | `python3 eva_cli.py download id:CODE \| actors:NAME[:N] [--dltool 115lite\|aria2]` | Send BestChoice magnets to downloader backend |
@@ -74,7 +74,7 @@ chmod 600 .env
 cd /path/to/prod/Eva
 docker compose up -d --build
 ```
-- `docker-compose.yml` uses generic container paths (`/app/data`, `/app/backups`, `/app/covers`, `/app/avs`, `/app/logs`) and reads host paths from `.env`.
+- `docker-compose.yml` uses generic container paths (`/app/data`, `/app/backups`, `/app/covers`, `/app/avs`, `/app/logs`) and reads host paths from `.env`. Optional `ARIA2_*` and `LITE115_*` variables are also passed through from `.env` for Web one-click downloads.
 - For cold-storage CIFS/SMB shares that may be powered off, set `EVA_HOST_AVS_MOUNT` to the local parent mount directory and `EVA_CONTAINER_AVS_ROOT` accordingly; the bind mount uses `rslave` propagation so the container starts cleanly even while cold storage is offline and picks it up automatically once mounted.
 - Upgrade workflow: `git pull && docker compose up -d --build`
 - Default host port: **`8788`** (override with `EVA_PORT`)

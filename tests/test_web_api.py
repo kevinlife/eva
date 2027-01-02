@@ -459,6 +459,78 @@ class TestWebAPI(unittest.TestCase):
         self.assertFalse((out_dir / "eva" / "core" / "eva_writer.py").exists())
         self.assertLess(exp_rep.code_bytes, 300 * 1024)
 
+    def test_download_submit_guards_and_success(self) -> None:
+        from unittest.mock import patch
+
+        st, health = self._req_json("GET", "/api/health")
+        self.assertEqual(st, 200)
+        self.assertIn("downloaders", health)
+        self.assertIn("aria2", health["downloaders"])
+        self.assertIn("lite115", health["downloaders"])
+
+        # 新增一部無 NAS 在庫的作品
+        conn = connect_db(self.db_path)
+        with EvaWriter(conn=conn, auto_fts=False) as w:
+            vid_nostock, _ = w.find_or_create_coded_video("NOSTOCK-001", title="無庫存測試片")
+        conn.close()
+
+        mag = "magnet:?xt=urn:btih:fedcba9876543210fedcba9876543210fedcba98"
+
+        # 已有 NAS 在庫（self.vid1）必須擋下 (400)
+        st_stock, err_stock = self._req_json(
+            "POST",
+            "/api/downloads/submit",
+            {"tool": "aria2", "magnet_uri": mag, "video_id": self.vid1, "code": "SNOS-535"},
+        )
+        self.assertEqual(st_stock, 400)
+        self.assertIn("在庫", err_stock["error"])
+
+        # 無效磁力 (400)
+        st_bad, _ = self._req_json(
+            "POST",
+            "/api/downloads/submit",
+            {"tool": "aria2", "magnet_uri": "http://example.com/a", "video_id": vid_nostock},
+        )
+        self.assertEqual(st_bad, 400)
+
+        # 無庫存 + 非唯讀：成功呼叫下載器
+        fake_res = {"ok": True, "tool": "aria2", "gid": "gid-ok", "message": "已送出"}
+        with patch("eva.services.downloader.submit_single_magnet", return_value=fake_res) as mock_sub:
+            st_ok, body_ok = self._req_json(
+                "POST",
+                "/api/downloads/submit",
+                {"tool": "aria2", "magnet_uri": mag, "video_id": vid_nostock, "code": "NOSTOCK-001"},
+            )
+            self.assertEqual(st_ok, 200)
+            self.assertTrue(body_ok["ok"])
+            mock_sub.assert_called_once()
+
+        # 唯讀模式必須回 403
+        ro_server = create_server(
+            host="127.0.0.1",
+            port=0,
+            settings=self.settings,
+            static_dir=self.tmp_dir / "dist",
+            logger=self.logger,
+            readonly=True,
+        )
+        ro_url = f"http://127.0.0.1:{ro_server.server_port}"
+        ro_thread = threading.Thread(target=ro_server.serve_forever, daemon=True)
+        ro_thread.start()
+        try:
+            req = Request(
+                ro_url + "/api/downloads/submit",
+                data=json.dumps({"tool": "115lite", "magnet_uri": mag, "video_id": vid_nostock}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(HTTPError) as ctx:
+                urlopen(req, timeout=5)
+            self.assertEqual(ctx.exception.code, 403)
+        finally:
+            ro_server.shutdown()
+            ro_server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

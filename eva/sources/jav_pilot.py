@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from typing import TYPE_CHECKING
 import urllib.error
@@ -38,6 +39,9 @@ from eva.sources.common import HttpClient, upgrade_cover_url
 if TYPE_CHECKING:
     from eva.core.logger import EvaLogger
     from eva.core.settings import EvaSettings
+
+
+_FC2_TITLE_PREFIX_RE = re.compile(r"^\[FC2(?:[-_ ]?PPV)?[-_ ]?\d+\]\s*", re.IGNORECASE)
 
 
 def _non_empty(val: object) -> str | None:
@@ -208,22 +212,36 @@ def build_enrich_result(
     raw_actors: list[str] = []
     mags: list[ParsedMagnet] = []
 
+    def _prefer_cover(current: str | None, candidate: str, is_fc2_code: bool) -> str:
+        if current is None:
+            return candidate
+        if is_fc2_code:
+            cand_hi = ("fc2db.net" in candidate) or ("contents.fc2.com" in candidate)
+            cur_hi = ("fc2db.net" in current) or ("contents.fc2.com" in current)
+            if cand_hi and not cur_hi:
+                return candidate
+        else:
+            if "jdbstatic.com" in candidate and "jdbstatic.com" not in current:
+                return candidate
+        return current
+
+    is_fc2 = (resolved_code or code or "").upper().startswith("FC2")
     for rr in res_list:
         if not resolved_code and rr.get("code"):
             resolved_code = str(rr["code"]).strip()
+            is_fc2 = resolved_code.upper().startswith("FC2")
         if best_title is None:
             best_title = _non_empty(rr.get("title"))
         if best_release is None:
             best_release = _non_empty(rr.get("release_date"))
         if isinstance(rr.get("cover"), dict):
-            if best_cover_url is None:
-                cand = _non_empty(rr["cover"].get("url"))
-                if cand:
-                    best_cover_url = upgrade_cover_url(cand)
-        elif isinstance(rr.get("cover"), str) and best_cover_url is None:
+            cand = _non_empty(rr["cover"].get("url"))
+            if cand:
+                best_cover_url = _prefer_cover(best_cover_url, upgrade_cover_url(cand), is_fc2)
+        elif isinstance(rr.get("cover"), str):
             cand = _non_empty(rr.get("cover"))
             if cand:
-                best_cover_url = upgrade_cover_url(cand)
+                best_cover_url = _prefer_cover(best_cover_url, upgrade_cover_url(cand), is_fc2)
 
         for a in (rr.get("actors") or rr.get("actresses") or []):
             nm = a.get("name") if isinstance(a, dict) else a
@@ -254,17 +272,13 @@ def build_enrich_result(
                 series_list.extend(_labels_from_detail_field(det.get("series")))
                 raw_actors.extend(_labels_from_detail_field(det.get("actors")))
 
-            # 偏好 javdb 封面網址（c0.jdbstatic.com）或自動升級為大圖的 javbus 封面
+            # FC2 偏好 fc2db.net / contents.fc2.com 原圖；非 FC2 偏好 javdb 封面網址（c0.jdbstatic.com）
             for img in (ss.get("images") or []):
                 if isinstance(img, dict):
                     u = _non_empty(img.get("url"))
                     if not u:
                         continue
-                    u = upgrade_cover_url(u)
-                    if best_cover_url is None:
-                        best_cover_url = u
-                    elif "jdbstatic.com" in u and "jdbstatic.com" not in best_cover_url:
-                        best_cover_url = u
+                    best_cover_url = _prefer_cover(best_cover_url, upgrade_cover_url(u), is_fc2)
 
         # 舊格式相容（若頂層直接帶 rating/votes）
         if best_rating is None and isinstance(rr.get("rating"), dict):
@@ -281,6 +295,11 @@ def build_enrich_result(
                 pm = _extract_magnet(m)
                 if pm:
                     mags.append(pm)
+
+    if best_title:
+        cleaned_title = _FC2_TITLE_PREFIX_RE.sub("", best_title).strip()
+        if cleaned_title:
+            best_title = cleaned_title
 
     actors_clean = clean_actors(raw_actors)
     if not actors_clean and ri.get("subtitle"):
@@ -448,11 +467,16 @@ class JavPilotSource(BaseMetadataSource, BaseDiscoverySource):
         }
 
     def fetch_by_code(self, canonical_code: str, *, fetch_magnets: bool = True) -> EnrichResult | None:
-        """透過 javbus + javdb 聯合查詢單一番號之完整 Metadata、評分、封面與磁力。"""
+        """透過 javbus + javdb 聯合查詢單一番號之完整 Metadata、評分、封面與磁力（FC2 查 javdb + fc2 + fc2db）。"""
         self.login()
+        target_sources = (
+            ["javdb", "fc2", "fc2db"]
+            if canonical_code.upper().startswith("FC2")
+            else ["javbus", "javdb"]
+        )
         sr = self._run_search(
             canonical_code,
-            sources=["javbus", "javdb"],
+            sources=target_sources,
             search_kind="code",
             match="exact",
             sort="relevance",

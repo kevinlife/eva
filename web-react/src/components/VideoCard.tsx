@@ -1,14 +1,13 @@
 import React from 'react';
 import { Copy, FolderOpen, Magnet, Star } from 'lucide-react';
 import { formatBytes } from '../data/mockData';
-import type { PathMode, VideoCardItem, VisualStyle } from '../types/eva';
+import type { PathMode, VideoCardItem } from '../types/eva';
 import CoverImage from './CoverImage';
 import VideoBadges from './VideoBadges';
 
 export interface VideoCardProps {
   readonly item: VideoCardItem;
   readonly variant: 'grid' | 'list' | 'mobile';
-  readonly visualStyle: VisualStyle;
   readonly pathMode: PathMode;
   readonly selected?: boolean;
   readonly onSelect: (videoId: number) => void;
@@ -19,14 +18,12 @@ export interface VideoCardProps {
 export const VideoCard: React.FC<VideoCardProps> = ({
   item,
   variant,
-  visualStyle,
   pathMode,
   selected = false,
   onSelect,
   onSelectActor,
   onCopyText,
 }) => {
-  const isHealing = visualStyle === 'healing';
   const codeLabel = item.canonical_code || `#${item.video_id}`;
   const isLtx = item.nas_has_ltx || item.mag_has_ltx;
   const is4k = item.nas_has_4k || item.mag_has_4k;
@@ -73,20 +70,12 @@ export const VideoCard: React.FC<VideoCardProps> = ({
             onSelect(item.video_id);
           }
         }}
-        className={`velvet-card-hover group relative flex cursor-pointer items-center gap-3 overflow-hidden rounded-theme-card border bg-surface p-3 shadow-theme-card transition-all dark:bg-surface ${
+        className={`group relative flex cursor-pointer items-center gap-3 overflow-hidden rounded-theme-card border bg-surface p-3 shadow-theme-card transition-all dark:bg-surface ${
           selected
             ? 'border-accent ring-1 ring-accent/35 dark:border-accent'
             : 'border-hairline hover:border-accent/40 dark:border-hairline'
         }`}
       >
-        {/* 風格二選中左側緋紅豎條 */}
-        {!isHealing && selected && (
-          <span
-            aria-hidden="true"
-            className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-accent dark:bg-accent"
-          />
-        )}
-
         <div
           className={`relative shrink-0 overflow-hidden rounded-theme-media bg-subtle dark:bg-subtle ${
             isMobile ? 'aspect-[3/2] w-28' : 'aspect-[3/2] w-28 sm:w-32'
@@ -187,7 +176,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
     );
   }
 
-  // 桌面居中卡片網格（同時支援風格一 28px 溫潤治癒卡 與 風格二 14px 絲絨映畫海報封套）
+  // 桌面居中卡片網格（28px 溫潤治癒卡）
   return (
     <article
       role="button"
@@ -199,7 +188,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
           onSelect(item.video_id);
         }
       }}
-      className={`velvet-card-hover group flex cursor-pointer flex-col overflow-hidden rounded-theme-card border bg-surface p-3 shadow-theme-card transition-all duration-200 dark:bg-surface ${
+      className={`group flex cursor-pointer flex-col overflow-hidden rounded-theme-card border bg-surface p-3 shadow-theme-card transition-all duration-200 dark:bg-surface ${
         selected
           ? 'border-accent ring-2 ring-accent/30 dark:border-accent'
           : 'border-hairline hover:-translate-y-0.5 hover:border-accent/45 dark:border-hairline'

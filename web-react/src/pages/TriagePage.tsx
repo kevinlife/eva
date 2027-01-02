@@ -128,7 +128,7 @@ export const TriagePage: React.FC<TriagePageProps> = ({
               return (
                 <article
                   key={item.video_id}
-                  className="velvet-card-hover flex items-center gap-3 rounded-theme-card border border-hairline bg-surface p-3 shadow-theme-card dark:border-hairline dark:bg-surface"
+                  className="flex items-center gap-3 rounded-theme-card border border-hairline bg-surface p-3 shadow-theme-card dark:border-hairline dark:bg-surface"
                 >
                   <div
                     role="button"

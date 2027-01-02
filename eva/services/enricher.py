@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 import time
 from typing import TYPE_CHECKING
+from urllib.parse import urlparse
 
 from eva.core.db import connect_db, ensure_storage_roots
 from eva.core.eva_writer import EvaWriter, now_utc8_str
@@ -38,6 +39,16 @@ class EnrichReport:
     skipped_locked: int = 0
     not_found: int = 0
     errors: int = 0
+
+
+def _guess_cover_ext(url: str) -> str:
+    """依封面網址路徑推斷副檔名（預設 .jpg）。"""
+    path_lower = urlparse(str(url or "")).path.lower()
+    if path_lower.endswith(".webp"):
+        return ".webp"
+    if path_lower.endswith(".png"):
+        return ".png"
+    return ".jpg"
 
 
 def _pick_cover_target(
@@ -307,8 +318,9 @@ def run_enrich(
 
             # 封面落地處理（支援重抓低解析度小封面）
             need_cover_dl = want_cover and bool(best_cover_url) and (not has_cover or upgrade_small_covers)
+            cover_ext = _guess_cover_ext(best_cover_url) if best_cover_url else ".jpg"
             if need_cover_dl and upgrade_small_covers and has_cover:
-                _, rel_chk, abs_chk = _pick_cover_target(conn, settings, root_ids, vid, canon, ".jpg")
+                _, rel_chk, abs_chk = _pick_cover_target(conn, settings, root_ids, vid, canon, cover_ext)
                 if abs_chk.is_file():
                     ex_data = abs_chk.read_bytes()
                     ex_dims = get_image_dimensions(ex_data)
@@ -323,7 +335,7 @@ def run_enrich(
                 if dry_run:
                     if "EVA_COVERS" in root_ids:
                         root_id_preview, rel_preview, abs_preview = _pick_cover_target(
-                            conn, settings, root_ids, vid, canon
+                            conn, settings, root_ids, vid, canon, cover_ext
                         )
                         logger.info(f"[預覽封面] {canon} -> {abs_preview}（來源：{best_cover_url}）")
                     else:
@@ -331,7 +343,7 @@ def run_enrich(
                 else:
                     assert writer is not None
                     root_id_dst, rel_dst, abs_dst = _pick_cover_target(
-                        conn, settings, root_ids, vid, canon, ".jpg"
+                        conn, settings, root_ids, vid, canon, cover_ext
                     )
                     ok, sz, info = download_and_validate_cover(
                         dl_client,

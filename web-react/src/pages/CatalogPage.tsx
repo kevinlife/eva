@@ -10,7 +10,6 @@ import type {
   VideoDetailResponse,
   VideoPatchPayload,
   ViewportProfile,
-  VisualStyle,
 } from '../types/eva';
 import DetailInspector from '../components/DetailInspector';
 import PaginationBar from '../components/PaginationBar';
@@ -19,7 +18,6 @@ import StatsRibbon from '../components/StatsRibbon';
 import VideoCard from '../components/VideoCard';
 
 export interface CatalogPageProps {
-  readonly visualStyle: VisualStyle;
   readonly pathMode: PathMode;
   readonly layoutMode: LayoutMode;
   readonly viewport: ViewportProfile;
@@ -44,10 +42,10 @@ export interface CatalogPageProps {
   readonly onSaveMetadata: (payload: VideoPatchPayload) => Promise<void>;
   readonly onOpenPromote: (videoId: number) => void;
   readonly onCopyText: (text: string, label: string) => void;
+  readonly onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }
 
 export const CatalogPage: React.FC<CatalogPageProps> = ({
-  visualStyle,
   pathMode,
   layoutMode,
   viewport,
@@ -69,10 +67,10 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   onSaveMetadata,
   onOpenPromote,
   onCopyText,
+  onNotify,
 }) => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const isHealing = visualStyle === 'healing';
 
   // 支援外部連結帶入 ?actor=xxx 快速篩選演員
   useEffect(() => {
@@ -117,7 +115,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
       {viewport === 'desktop' && (
         <section className="pt-2 text-center">
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink dark:text-ink sm:text-3xl">
-            {isHealing ? APP_BRAND.subtitleHealing : APP_BRAND.title}
+            {APP_BRAND.subtitleHealing}
           </h1>
           <p className="mx-auto mt-1.5 max-w-2xl text-xs leading-relaxed text-ink-muted dark:text-ink-muted sm:text-sm">
             {APP_BRAND.heroDescription}
@@ -136,7 +134,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
       {/* 搜尋與篩選控制列 */}
       <SearchFilterBar
         query={query}
-        visualStyle={visualStyle}
         layoutMode={layoutMode}
         isFoldableViewport={viewport === 'foldable'}
         availableRoots={availableRoots}
@@ -181,7 +178,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                     key={item.video_id}
                     item={item}
                     variant="list"
-                    visualStyle={visualStyle}
                     pathMode={pathMode}
                     selected={selectedVideoId === item.video_id}
                     onSelect={onOpenVideo}
@@ -222,6 +218,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   onCopyText={onCopyText}
                   onSaveMetadata={onSaveMetadata}
                   onOpenPromote={onOpenPromote}
+                  onNotify={onNotify}
                 />
               </div>
             ) : (
@@ -254,9 +251,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
             <div
               className={
                 effectiveCardVariant === 'grid'
-                  ? isHealing
-                    ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3'
-                    : 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
+                  ? 'grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3'
                   : 'space-y-3'
               }
             >
@@ -265,7 +260,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   key={item.video_id}
                   item={item}
                   variant={effectiveCardVariant}
-                  visualStyle={visualStyle}
                   pathMode={pathMode}
                   selected={selectedVideoId === item.video_id}
                   onSelect={onOpenVideo}

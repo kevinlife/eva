@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ColorMode, LayoutMode, PathMode, VisualStyle } from '../types/eva';
+import type { ColorMode, LayoutMode, PathMode } from '../types/eva';
 
 const STORAGE_KEYS = {
-  style: 'rhapsody.visualStyle',
   colorMode: 'eva.theme',
   pathMode: 'eva.pathMode',
   layoutMode: 'eva.layout',
@@ -21,12 +20,9 @@ function readStored<T extends string>(key: string, allowed: readonly T[], fallba
 }
 
 export interface ThemePrefsState {
-  readonly visualStyle: VisualStyle;
   readonly colorMode: ColorMode;
   readonly pathMode: PathMode;
   readonly layoutMode: LayoutMode;
-  readonly setVisualStyle: (style: VisualStyle) => void;
-  readonly toggleVisualStyle: () => void;
   readonly setColorMode: (mode: ColorMode) => void;
   readonly toggleColorMode: () => void;
   readonly setPathMode: (mode: PathMode) => void;
@@ -34,9 +30,6 @@ export interface ThemePrefsState {
 }
 
 export function useThemePrefs(): ThemePrefsState {
-  const [visualStyle, setVisualStyleState] = useState<VisualStyle>(() =>
-    readStored(STORAGE_KEYS.style, ['healing', 'velvet'] as const, 'healing')
-  );
   const [colorMode, setColorModeState] = useState<ColorMode>(() =>
     readStored(STORAGE_KEYS.colorMode, ['light', 'dark'] as const, 'light')
   );
@@ -49,36 +42,19 @@ export function useThemePrefs(): ThemePrefsState {
 
   useEffect(() => {
     const root = document.documentElement;
-    root.setAttribute('data-style', visualStyle);
+    root.removeAttribute('data-style');
     root.classList.toggle('dark', colorMode === 'dark');
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      const bgHex =
-        visualStyle === 'healing'
-          ? colorMode === 'dark'
-            ? '#0D111A'
-            : '#F6F4EF'
-          : colorMode === 'dark'
-            ? '#100E12'
-            : '#FAF6F0';
-      metaTheme.setAttribute('content', bgHex);
+      metaTheme.setAttribute('content', colorMode === 'dark' ? '#0D111A' : '#F6F4EF');
     }
     try {
-      window.localStorage.setItem(STORAGE_KEYS.style, visualStyle);
       window.localStorage.setItem(STORAGE_KEYS.colorMode, colorMode);
     } catch {
       // 略過儲存例外
     }
-  }, [visualStyle, colorMode]);
-
-  const setVisualStyle = useCallback((style: VisualStyle) => {
-    setVisualStyleState(style);
-  }, []);
-
-  const toggleVisualStyle = useCallback(() => {
-    setVisualStyleState((prev) => (prev === 'healing' ? 'velvet' : 'healing'));
-  }, []);
+  }, [colorMode]);
 
   const setColorMode = useCallback((mode: ColorMode) => {
     setColorModeState(mode);
@@ -107,12 +83,9 @@ export function useThemePrefs(): ThemePrefsState {
   }, []);
 
   return {
-    visualStyle,
     colorMode,
     pathMode,
     layoutMode,
-    setVisualStyle,
-    toggleVisualStyle,
     setColorMode,
     toggleColorMode,
     setPathMode,

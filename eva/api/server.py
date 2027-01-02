@@ -310,6 +310,24 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, res)
                 return
 
+            if path == "/api/downloads/submit":
+                payload = self._read_json_body()
+                raw_vid = payload.get("video_id")
+                vid_val: int | None = None
+                if raw_vid is not None and str(raw_vid).strip() != "":
+                    try:
+                        vid_val = int(raw_vid)
+                    except (TypeError, ValueError) as exc:
+                        raise ValueError("video_id 必須為整數") from exc
+                res = srv.service.submit_magnet_download(
+                    tool=str(payload.get("tool") or ""),
+                    magnet_uri=str(payload.get("magnet_uri") or ""),
+                    video_id=vid_val,
+                    code=str(payload.get("code") or ""),
+                )
+                self._send_json(HTTPStatus.OK, res)
+                return
+
             if path == "/api/triage/collect-uncoded":
                 payload = self._read_json_body()
                 res = srv.service.collect_uncoded(
@@ -332,10 +350,14 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                 return
 
             self._send_error_json(HTTPStatus.NOT_FOUND, f"未知 POST 端點：{path}")
+        except PermissionError as exc:
+            self._send_error_json(HTTPStatus.FORBIDDEN, str(exc))
         except ValueError as exc:
             self._send_error_json(HTTPStatus.BAD_REQUEST, str(exc))
         except LookupError as exc:
             self._send_error_json(HTTPStatus.NOT_FOUND, str(exc))
+        except RuntimeError as exc:
+            self._send_error_json(HTTPStatus.BAD_GATEWAY, str(exc))
         except Exception as exc:
             srv.logger.error(f"處理 POST {path} 發生例外：{type(exc).__name__}: {exc}")
             self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "伺服器內部錯誤")

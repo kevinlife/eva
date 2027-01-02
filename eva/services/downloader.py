@@ -279,6 +279,120 @@ def _submit_115lite(items: list[sqlite3.Row], settings: EvaSettings, logger: Eva
     return ok_cnt, fail_cnt
 
 
+def submit_single_magnet(
+    settings: EvaSettings,
+    *,
+    tool: str,
+    magnet_uri: str,
+    code: str = "",
+) -> dict[str, object]:
+    """透過 Aria2 JSON-RPC 或 115lite MCP 送出單筆磁力下載任務（供 Web API 共用，絕不洩漏憑證）。"""
+    clean_tool = str(tool or "").strip().lower()
+    if clean_tool not in ("aria2", "115lite"):
+        raise ValueError(f"不支援的下載方式：{tool}（僅支援 aria2 或 115lite）")
+    uri = str(magnet_uri or "").strip()
+    if not uri.lower().startswith("magnet:?"):
+        raise ValueError("無效的磁力連結格式（必須以 magnet:? 開頭）")
+    label = str(code or "").strip() or "未命名作品"
+
+    if clean_tool == "aria2":
+        if not settings.aria2_rpc_url or not settings.aria2_rpc_secret:
+            raise RuntimeError("尚未設定 Aria2 RPC 連線位址或金鑰（請確認 ARIA2_RPC_URL / ARIA2_RPC_SECRET）")
+        body = json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": "eva-web",
+                "method": "aria2.addUri",
+                "params": [
+                    f"token:{settings.aria2_rpc_secret}",
+                    [uri],
+                    {"dir": settings.aria2_download_dir},
+                ],
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            settings.aria2_rpc_url,
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        except Exception as exc:
+            raise RuntimeError(f"無法連線 Aria2 RPC：{type(exc).__name__}") from exc
+        if "result" not in data:
+            err_msg = (data.get("error") or {}).get("message") if isinstance(data.get("error"), dict) else "RPC 回應錯誤"
+            raise RuntimeError(f"Aria2 下載建立失敗：{err_msg}")
+        gid = str(data["result"])
+        return {
+            "ok": True,
+            "tool": "aria2",
+            "gid": gid,
+            "message": f"已送出 {label} 至 Aria2 下載（GID: {gid}）",
+        }
+
+    if not settings.lite115_mcp_url or not settings.lite115_auth_header:
+        raise RuntimeError("尚未設定 115lite MCP 位址或認證資訊（請確認 LITE115_MCP_URL / LITE115_AUTH_HEADER）")
+    try:
+        sid, init_raw = _mcp_session_post(
+            settings.lite115_mcp_url,
+            settings.lite115_auth_header,
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": {},
+                    "clientInfo": {"name": "eva-web", "version": "2.0"},
+                },
+            },
+        )
+        init_res = _parse_mcp_response(init_raw)
+        if "error" in init_res:
+            raise RuntimeError("115lite MCP 初始化失敗")
+        if sid:
+            try:
+                _mcp_session_post(
+                    settings.lite115_mcp_url,
+                    settings.lite115_auth_header,
+                    {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                    sid=sid,
+                )
+            except Exception:
+                pass
+        _, raw = _mcp_session_post(
+            settings.lite115_mcp_url,
+            settings.lite115_auth_header,
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": {
+                    "name": "add_offline_download",
+                    "arguments": {"urls": [uri], "save_dir_id": settings.lite115_save_dir_id},
+                },
+            },
+            sid=sid,
+        )
+    except RuntimeError:
+        raise
+    except Exception as exc:
+        raise RuntimeError(f"無法連線 115lite MCP：{type(exc).__name__}") from exc
+
+    res = _parse_mcp_response(raw)
+    tool_res = res.get("result") or {}
+    if res.get("error") or tool_res.get("isError"):
+        raise RuntimeError("115lite 離線下載建立失敗")
+    return {
+        "ok": True,
+        "tool": "115lite",
+        "save_dir_id": settings.lite115_save_dir_id,
+        "message": f"已送出 {label} 至 115lite 離線下載（目錄 ID: {settings.lite115_save_dir_id}）",
+    }
+
+
 def run_download(settings: EvaSettings, logger: EvaLogger, spec: str, dltool: str, dry_run: bool) -> int:
     conn = connect_db(settings.db_path, busy_timeout_ms=settings.busy_timeout_ms, read_only=True)
     try:

@@ -3,13 +3,11 @@ import type {
   SortOption,
   StockFilter,
   TriageStatus,
-  VisualStyle,
 } from '../types/eva';
 
 export const APP_BRAND = {
   title: '小姐姐狂想曲',
   subtitleHealing: '靜謐私人影音典藏檢索',
-  subtitleVelvet: 'EVA ARCHIVE · 私人映畫典藏誌',
   heroDescription:
     '整合 NAS 多儲存池實體庫存、冷熱分離封面、歷史搬移軌跡與 _LTX 優先磁力檢索，支援毫秒級番號／演員／路徑反查。',
   footerTagline: '小姐姐狂想曲 · Project Eva SQLite WAL + FTS5 Trigram',
@@ -27,26 +25,6 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
   { to: '/lookup', label: '舊路徑反查', shortLabel: '路徑反查', icon: 'folder' },
   { to: '/triage', label: '待識別轉正', shortLabel: '轉正', icon: 'triage' },
   { to: '/ops', label: '系統維運', shortLabel: '系統', icon: 'ops' },
-];
-
-export const VISUAL_STYLE_OPTIONS: readonly {
-  readonly id: VisualStyle;
-  readonly name: string;
-  readonly shortName: string;
-  readonly description: string;
-}[] = [
-  {
-    id: 'healing',
-    name: '溫潤治癒',
-    shortName: '治癒',
-    description: '晨霧奶白／深夜深藍黑 · 28px 圓潤光球與微擬物觸感',
-  },
-  {
-    id: 'velvet',
-    name: '絲絨映畫',
-    shortName: '映畫',
-    description: '天鵝絨黑曜／典藏象牙紙 · 建築感線條與香檳金典藏誌',
-  },
 ];
 
 export const PATH_MODE_OPTIONS: readonly {

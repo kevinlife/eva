@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Check,
+  CloudDownload,
   Copy,
+  Download,
   Edit3,
   ExternalLink,
   HardDrive,
@@ -15,18 +17,26 @@ import {
   Unlock,
   X,
 } from 'lucide-react';
+import { submitMagnetDownload } from '../api/client';
 import {
   ACTION_LABELS,
   LOCATION_STATE_LABELS,
   formatBytes,
 } from '../data/mockData';
 import type {
+  DownloadTool,
+  MagnetItem,
   PathMode,
   VideoDetailResponse,
   VideoPatchPayload,
 } from '../types/eva';
 import CoverImage from './CoverImage';
 import VideoBadges from './VideoBadges';
+
+function truncateMagnetName(name: string, maxLen = 64): string {
+  const s = name.trim();
+  return s.length > maxLen ? `${s.slice(0, maxLen)}…` : s;
+}
 
 export interface DetailInspectorProps {
   readonly detail: VideoDetailResponse | null;
@@ -41,6 +51,7 @@ export interface DetailInspectorProps {
   readonly onCopyText: (text: string, label: string) => void;
   readonly onSaveMetadata: (payload: VideoPatchPayload) => Promise<void>;
   readonly onOpenPromote?: (videoId: number) => void;
+  readonly onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }
 
 export const DetailInspector: React.FC<DetailInspectorProps> = ({
@@ -56,9 +67,15 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
   onCopyText,
   onSaveMetadata,
   onOpenPromote,
+  onNotify,
 }) => {
   const [editing, setEditing] = useState(false);
   const [activeCoverIdx, setActiveCoverIdx] = useState(0);
+  const [pendingDownload, setPendingDownload] = useState<{
+    readonly tool: DownloadTool;
+    readonly magnet: MagnetItem;
+  } | null>(null);
+  const [downloading, setDownloading] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const [releaseDraft, setReleaseDraft] = useState('');
   const [makerDraft, setMakerDraft] = useState('');
@@ -71,6 +88,8 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
   useEffect(() => {
     setEditing(false);
     setActiveCoverIdx(0);
+    setPendingDownload(null);
+    setDownloading(false);
     if (!detail) return;
     setTitleDraft(detail.video.title || '');
     setReleaseDraft(detail.video.release_date || '');
@@ -81,6 +100,18 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
     setNotesDraft(detail.video.notes || '');
     setLockedDraft(detail.video.is_metadata_locked);
   }, [detail]);
+
+  useEffect(() => {
+    if (!pendingDownload) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !downloading) {
+        e.stopPropagation();
+        setPendingDownload(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [pendingDownload, downloading]);
 
   if (loading) {
     return (
@@ -113,6 +144,27 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
   );
   const currentCover = coverFiles[activeCoverIdx] || coverFiles[0] || null;
   const webCover = video_sources.find((s) => s.cover_url)?.cover_url || null;
+  const canShowDownload = !readonlyMode && videoFiles.length === 0;
+
+  const handleConfirmDownload = async () => {
+    if (!pendingDownload || downloading) return;
+    setDownloading(true);
+    try {
+      const res = await submitMagnetDownload({
+        tool: pendingDownload.tool,
+        magnet_uri: pendingDownload.magnet.magnet_uri,
+        video_id: video.video_id,
+        code: codeLabel,
+      });
+      onNotify?.(res.message, 'success');
+      setPendingDownload(null);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '送出下載任務失敗';
+      onNotify?.(msg, 'error');
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   const isLtx =
     videoFiles.some((f) => f.is_ltx === 1) || magnets.some((m) => m.is_ltx === 1);
@@ -556,12 +608,12 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
           )}
         </section>
 
-        {/* 精選磁力連結（_LTX 清晰無碼優先排序） */}
+        {/* 精選磁力連結 */}
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
             <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-ink-muted dark:text-ink-muted">
               <Magnet className="h-3.5 w-3.5 text-magnet dark:text-magnet" />
-              磁力連結（{magnets.length} · _LTX 優先排序）
+              磁力連結
             </h3>
           </div>
 
@@ -580,7 +632,7 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
                       : 'border-hairline bg-subtle/50 dark:border-hairline dark:bg-subtle/50'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {m.is_best_choice === 1 && (
                         <span className="inline-flex items-center gap-0.5 rounded-theme-pill bg-magnet px-2 py-0.5 text-[10px] font-semibold text-white dark:bg-magnet dark:text-canvas">
@@ -607,14 +659,36 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
                         {m.size_text && m.size_text !== '-' ? m.size_text : formatBytes(m.size_bytes)}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onCopyText(m.magnet_uri, '已複製磁力連結')}
-                      className="tactile-press inline-flex shrink-0 items-center gap-1 rounded-theme-pill bg-magnet px-3 py-1 text-[11px] font-semibold text-white shadow-theme-btn hover:opacity-90 dark:bg-magnet dark:text-canvas"
-                    >
-                      <Copy className="h-3 w-3" />
-                      <span>複製磁力</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {canShowDownload && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setPendingDownload({ tool: 'aria2', magnet: m })}
+                            className="tactile-press inline-flex shrink-0 items-center gap-1 rounded-theme-pill border border-accent/45 bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent shadow-theme-btn hover:bg-accent hover:text-white dark:border-accent/45 dark:bg-accent-soft dark:text-accent dark:hover:bg-accent dark:hover:text-canvas"
+                          >
+                            <Download className="h-3 w-3" />
+                            <span>Aria2 下載</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPendingDownload({ tool: '115lite', magnet: m })}
+                            className="tactile-press inline-flex shrink-0 items-center gap-1 rounded-theme-pill border border-stock/45 bg-stock-soft px-2.5 py-1 text-[11px] font-semibold text-stock shadow-theme-btn hover:bg-stock hover:text-white dark:border-stock/45 dark:bg-stock-soft dark:text-stock dark:hover:bg-stock dark:hover:text-canvas"
+                          >
+                            <CloudDownload className="h-3 w-3" />
+                            <span>115lite 下載</span>
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onCopyText(m.magnet_uri, '已複製磁力連結')}
+                        className="tactile-press inline-flex shrink-0 items-center gap-1 rounded-theme-pill bg-magnet px-3 py-1 text-[11px] font-semibold text-white shadow-theme-btn hover:opacity-90 dark:bg-magnet dark:text-canvas"
+                      >
+                        <Copy className="h-3 w-3" />
+                        <span>複製磁力</span>
+                      </button>
+                    </div>
                   </div>
                   <div className="mt-1.5 break-all font-mono text-[11px] text-ink-muted dark:text-ink-muted">
                     {m.dn || m.info_hash}
@@ -766,6 +840,101 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
           )}
         </section>
       </div>
+
+      {/* 下載二次確認視窗（僅非唯讀＋無庫存磁力觸發） */}
+      {pendingDownload && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="確認送出下載任務"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/65 p-4 backdrop-blur-sm dark:bg-canvas/80"
+          onClick={() => {
+            if (!downloading) setPendingDownload(null);
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-4 rounded-theme-card border border-hairline bg-surface p-5 text-ink shadow-2xl dark:border-hairline dark:bg-surface dark:text-ink"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-0.5">
+                <h4 className="font-display text-base font-semibold text-ink dark:text-ink">
+                  確認送出下載任務
+                </h4>
+                <p className="text-xs text-ink-muted dark:text-ink-muted">
+                  此作品目前無 NAS 在庫紀錄，請確認以下資訊後送出。
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={downloading}
+                onClick={() => setPendingDownload(null)}
+                aria-label="關閉確認視窗"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-theme-pill border border-hairline bg-subtle text-ink-muted hover:text-ink disabled:opacity-50 dark:border-hairline dark:bg-subtle dark:text-ink-muted dark:hover:text-ink"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <dl className="space-y-2 rounded-theme-input border border-hairline bg-subtle/60 p-3.5 text-xs dark:border-hairline dark:bg-subtle/60">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-ink-muted dark:text-ink-muted">下載方式</dt>
+                <dd className="font-semibold text-accent dark:text-accent">
+                  {pendingDownload.tool === 'aria2' ? 'Aria2 下載' : '115lite 下載'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-ink-muted dark:text-ink-muted">番號</dt>
+                <dd className="font-mono font-semibold text-ink dark:text-ink">{codeLabel}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-ink-muted dark:text-ink-muted">檔案大小</dt>
+                <dd className="font-mono font-semibold tabular-nums text-ink dark:text-ink">
+                  {pendingDownload.magnet.size_text && pendingDownload.magnet.size_text !== '-'
+                    ? pendingDownload.magnet.size_text
+                    : formatBytes(pendingDownload.magnet.size_bytes)}
+                </dd>
+              </div>
+              <div className="border-t border-hairline/70 pt-2 dark:border-hairline/70">
+                <dt className="text-ink-muted dark:text-ink-muted">磁力名稱</dt>
+                <dd
+                  title={pendingDownload.magnet.dn || pendingDownload.magnet.info_hash}
+                  className="mt-1 line-clamp-2 break-all font-mono text-[11px] leading-relaxed text-ink dark:text-ink"
+                >
+                  {truncateMagnetName(
+                    pendingDownload.magnet.dn || pendingDownload.magnet.info_hash,
+                    64
+                  )}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={downloading}
+                onClick={() => setPendingDownload(null)}
+                className="tactile-press rounded-theme-pill border border-hairline bg-subtle px-4 py-1.5 text-xs font-medium text-ink shadow-theme-btn hover:border-accent/50 disabled:opacity-50 dark:border-hairline dark:bg-subtle dark:text-ink"
+              >
+                放棄
+              </button>
+              <button
+                type="button"
+                disabled={downloading}
+                onClick={handleConfirmDownload}
+                className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill bg-accent px-4 py-1.5 text-xs font-semibold text-white shadow-theme-btn hover:opacity-90 disabled:opacity-60 dark:bg-accent dark:text-canvas"
+              >
+                {pendingDownload.tool === 'aria2' ? (
+                  <Download className="h-3.5 w-3.5" />
+                ) : (
+                  <CloudDownload className="h-3.5 w-3.5" />
+                )}
+                <span>{downloading ? '送出中…' : '下載'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -110,7 +110,7 @@ export const StatsRibbon: React.FC<StatsRibbonProps> = ({
                 card.onClick?.();
               }
             }}
-            className={`velvet-card-hover flex items-start justify-between gap-2 rounded-theme-card border border-hairline bg-surface p-4 shadow-theme-card transition-all dark:border-hairline dark:bg-surface ${
+            className={`flex items-start justify-between gap-2 rounded-theme-card border border-hairline bg-surface p-4 shadow-theme-card transition-all dark:border-hairline dark:bg-surface ${
               clickable ? 'tactile-press cursor-pointer hover:border-accent/40' : ''
             }`}
           >

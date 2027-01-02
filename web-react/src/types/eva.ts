@@ -1,4 +1,3 @@
-export type VisualStyle = 'healing' | 'velvet';
 export type ColorMode = 'light' | 'dark';
 export type PathMode = 'linux' | 'smb_unc' | 'macos_smb';
 export type LayoutMode = 'auto' | 'grid' | 'list';
@@ -338,6 +337,27 @@ export interface HealthResponse {
   readonly db: string;
   readonly db_exists: boolean;
   readonly readonly?: boolean;
+  readonly downloaders?: {
+    readonly aria2: boolean;
+    readonly lite115: boolean;
+  };
+}
+
+export type DownloadTool = 'aria2' | '115lite';
+
+export interface DownloadSubmitPayload {
+  readonly tool: DownloadTool;
+  readonly magnet_uri: string;
+  readonly video_id?: number;
+  readonly code?: string;
+}
+
+export interface DownloadSubmitResponse {
+  readonly ok: boolean;
+  readonly tool: DownloadTool;
+  readonly gid?: string;
+  readonly save_dir_id?: string;
+  readonly message: string;
 }
 
 export interface TopActorItem {

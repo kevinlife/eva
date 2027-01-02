@@ -21,6 +21,10 @@ _JAVBUS_THUMB_RE = re.compile(
     r"(https?://[^/]+/pics/)thumb/([^/.?#]+)\.(jpg|jpeg|png|webp)(\?.*)?$",
     re.IGNORECASE,
 )
+_JDBSTATIC_THUMB_RE = re.compile(
+    r"(https?://[^/]*jdbstatic\.com/)thumbs/(.+)$",
+    re.IGNORECASE,
+)
 _FC2_THUMB_RE = re.compile(
     r"https?://contents-thumbnail\d*\.fc2\.com/w\d+/(storage\d+\.contents\.fc2\.com/.+)$",
     re.IGNORECASE,
@@ -32,6 +36,7 @@ def upgrade_cover_url(url: str) -> str:
 
     目前支援：
     - JavBus: /pics/thumb/{id}.jpg -> /pics/cover/{id}_b.jpg
+    - JavDB (jdbstatic): /thumbs/... -> /covers/...
     - FC2: contents-thumbnail2.fc2.com/w276/storage*.contents.fc2.com/... -> https://storage*.contents.fc2.com/...
     """
     raw = str(url or "").strip()
@@ -41,6 +46,9 @@ def upgrade_cover_url(url: str) -> str:
     if m:
         prefix, img_id, ext, qs = m.groups()
         return f"{prefix}cover/{img_id}_b.{ext}{qs or ''}"
+    m_jdb = _JDBSTATIC_THUMB_RE.match(raw)
+    if m_jdb:
+        return f"{m_jdb.group(1)}covers/{m_jdb.group(2)}"
     m_fc2 = _FC2_THUMB_RE.match(raw)
     if m_fc2:
         return f"https://{m_fc2.group(1)}"
@@ -260,6 +268,8 @@ def download_and_validate_cover(
             headers["Referer"] = "https://www.javbus.com/"
         elif "jdbstatic.com" in cand_url:
             headers["Referer"] = "https://javdb.com/"
+        elif "fc2db.net" in cand_url:
+            headers["Referer"] = "https://fc2db.net/"
         try:
             status, _, data = client.request_bytes(cand_url, headers=headers, throttle=True)
         except Exception as exc:
@@ -271,7 +281,12 @@ def download_and_validate_cover(
             continue
 
         last_len = len(data)
-        ok, info = is_valid_image_bytes(data, min_bytes=min_bytes, min_width=min_width)
+        effective_min_bytes = (
+            min(min_bytes, 10000)
+            if (data[:4] == b"RIFF" and data[8:12] == b"WEBP")
+            else min_bytes
+        )
+        ok, info = is_valid_image_bytes(data, min_bytes=effective_min_bytes, min_width=min_width)
         if not ok:
             last_err = info
             continue
