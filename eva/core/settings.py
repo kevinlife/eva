@@ -121,6 +121,7 @@ class EvaSettings:
     readonly: bool = False
     extra_roots: list[ExtraRootConfig] = field(default_factory=list)
     inbox_dir: Path = field(default_factory=lambda: Path("/vol1/1000/Aria2"))
+    inbox_display_path: str = ""
 
     def register_secrets(self, logger: EvaLogger) -> None:
         """將所有敏感憑證註冊至日誌遮罩清單，防止意外輸出。"""
@@ -255,4 +256,5 @@ def load_settings(env_file: str | Path | None = None) -> EvaSettings:
         readonly=_parse_bool(get("EVA_READONLY", "false"), default=False),
         extra_roots=extra_roots,
         inbox_dir=Path(get("EVA_INBOX_DIR", "/vol1/1000/Aria2")).expanduser(),
+        inbox_display_path=get("EVA_HOST_INBOX_DIR", ""),
     )

@@ -13,6 +13,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import hashlib
 import mimetypes
+import os
 from pathlib import Path, PurePosixPath
 import re
 import sqlite3
@@ -22,6 +23,7 @@ from typing import Any
 from eva.core.db import backup_db, connect_db, sync_video_fts
 from eva.core.logger import now_file_ts
 from eva.core.normalizer import (
+    classify_asset_type,
     compact_alias_key,
     normalize_code,
 )
@@ -205,6 +207,57 @@ class EvaService:
                     expected_files=int(r["present_files"] or 0),
                 )
                 storage_roots.append(d)
+
+            # 動態監控 Aria2 下載池（僅非唯讀模式顯示；不寫入 mv.db Schema）
+            if not self.readonly and self.settings.inbox_dir:
+                inbox_rt = Path(self.settings.inbox_dir)
+                inbox_mounted = is_storage_root_mounted(inbox_rt, expected_files=0)
+                inbox_files = 0
+                inbox_videos = 0
+                if inbox_mounted:
+                    try:
+                        for _, dirnames, filenames in os.walk(inbox_rt):
+                            dirnames[:] = [
+                                dn for dn in dirnames if not dn.startswith(".") and not dn.startswith("@")
+                            ]
+                            for fn in filenames:
+                                if fn.startswith(".") or fn.startswith("@"):
+                                    continue
+                                inbox_files += 1
+                                if classify_asset_type(fn) == "video":
+                                    inbox_videos += 1
+                    except OSError:
+                        inbox_mounted = False
+                        inbox_files = 0
+                        inbox_videos = 0
+                display_inbox = (
+                    (getattr(self.settings, "inbox_display_path", "") or "").strip()
+                    or str(inbox_rt)
+                )
+                storage_roots.append(
+                    {
+                        "root_id": -1,
+                        "root_code": "ARIA2_INBOX",
+                        "display_name": "Aria2下載池",
+                        "nas_linux_path": display_inbox,
+                        "smb_unc_path": None,
+                        "macos_smb_path": None,
+                        "pool_group": "aria2_inbox",
+                        "is_active": 1,
+                        "is_legacy": 0,
+                        "mounted": inbox_mounted,
+                        "present_files": inbox_files,
+                        "present_videos": inbox_videos,
+                        "notes": "Aria2 下載暫存與入庫來源監控池",
+                    }
+                )
+
+            storage_roots.sort(
+                key=lambda r: (
+                    str(r.get("root_code") or "").upper(),
+                    str(r.get("display_name") or ""),
+                )
+            )
 
             recent_runs = [
                 dict(r)

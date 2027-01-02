@@ -758,6 +758,59 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertEqual([it["canonical_code"] for it in by_pfx["items"]], ["SW-001"])
 
+    def test_overview_storage_roots_sorted_and_aria2_inbox(self) -> None:
+        inbox = self.tmp_dir / "aria2_inbox"
+        sub = inbox / "SAMPLE-001"
+        sub.mkdir(parents=True, exist_ok=True)
+        (sub / "SAMPLE-001.mp4").write_bytes(b"video")
+        (sub / "readme.txt").write_bytes(b"junk")
+        (sub / ".hidden.mp4").write_bytes(b"skip")
+
+        self.settings.inbox_dir = inbox
+        self.settings.inbox_display_path = "/vol1/1000/Aria2"
+
+        st, ov = self._req_json("GET", "/api/stats/overview")
+        self.assertEqual(st, 200)
+        roots = ov["storage_roots"]
+        codes = [r["root_code"] for r in roots]
+        self.assertEqual(codes, sorted(codes, key=lambda c: c.upper()))
+
+        aria2_root = next(r for r in roots if r["root_code"] == "ARIA2_INBOX")
+        self.assertEqual(aria2_root["display_name"], "Aria2下載池")
+        self.assertEqual(aria2_root["nas_linux_path"], "/vol1/1000/Aria2")
+        self.assertTrue(aria2_root["mounted"])
+        self.assertEqual(aria2_root["present_files"], 2)
+        self.assertEqual(aria2_root["present_videos"], 1)
+
+        # 不存在的目錄應回報未掛載且檔案數為 0
+        self.settings.inbox_dir = self.tmp_dir / "not_mounted_inbox"
+        st, ov_off = self._req_json("GET", "/api/stats/overview")
+        self.assertEqual(st, 200)
+        aria2_off = next(r for r in ov_off["storage_roots"] if r["root_code"] == "ARIA2_INBOX")
+        self.assertFalse(aria2_off["mounted"])
+        self.assertEqual(aria2_off["present_files"], 0)
+        self.assertEqual(aria2_off["present_videos"], 0)
+
+        # 唯讀模式不暴露 Aria2下載池 監控項目
+        ro_server = create_server(
+            host="127.0.0.1",
+            port=0,
+            settings=self.settings,
+            static_dir=self.tmp_dir / "dist",
+            logger=self.logger,
+            readonly=True,
+        )
+        ro_url = f"http://127.0.0.1:{ro_server.server_port}"
+        ro_thread = threading.Thread(target=ro_server.serve_forever, daemon=True)
+        ro_thread.start()
+        try:
+            with urlopen(f"{ro_url}/api/stats/overview", timeout=5) as resp:
+                ro_ov = json.loads(resp.read().decode("utf-8"))
+            self.assertNotIn("ARIA2_INBOX", [r["root_code"] for r in ro_ov["storage_roots"]])
+        finally:
+            ro_server.shutdown()
+            ro_server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,6 +14,7 @@ services:
       EVA_THUMB_CACHE_DIR: /app/covers/.thumbs
       EVA_AVS_ROOT: "${EVA_CONTAINER_AVS_ROOT:-/app/avs}"
       EVA_INBOX_DIR: /app/inbox
+      EVA_HOST_INBOX_DIR: "${EVA_HOST_INBOX_DIR:-}"
       EVA_SCAN_ALPHA_ONLY: "${EVA_SCAN_ALPHA_ONLY:-true}"
       ARIA2_RPC_URL: "${ARIA2_RPC_URL:-}"
       ARIA2_RPC_SECRET: "${ARIA2_RPC_SECRET:-}"
@@ -35,6 +36,11 @@ services:
         read_only: false
         bind:
           propagation: rslave
-      - "${EVA_HOST_INBOX_DIR:-./inbox}:/app/inbox"
+      - type: bind
+        source: "${EVA_HOST_INBOX_DIR:-./inbox}"
+        target: /app/inbox
+        read_only: false
+        bind:
+          propagation: rslave
       - "${EVA_HOST_JAVPILOT_DIR:-./javpilot_env}:/app/javpilot:ro"
       - "${EVA_HOST_LOG_DIR:-./logs}:/app/logs"

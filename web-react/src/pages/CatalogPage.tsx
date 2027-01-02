@@ -124,7 +124,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const availableRoots = overview?.storage_roots || [];
+  const availableRoots = (overview?.storage_roots || []).filter((r) => r.root_id > 0);
 
   return (
     <div className="space-y-5">

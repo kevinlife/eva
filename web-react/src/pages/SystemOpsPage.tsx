@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Database,
   Download,
@@ -42,6 +44,7 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
   const [searchParams, setSearchParams] = useSearchParams();
   const [backingUp, setBackingUp] = useState(false);
   const [activeJobCount, setActiveJobCount] = useState(0);
+  const [showOfflineRoots, setShowOfflineRoots] = useState(false);
 
   const rawTab = (searchParams.get('tab') || 'overview').toLowerCase();
   const activeTab: OpsTab =
@@ -258,59 +261,112 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
             )}
           </section>
 
-          {/* 儲存池掛載狀態（含 SPA 冷儲存與 EVA_COVERS 本機長開封面池） */}
-          {overview && (
-            <section className="rounded-theme-card border border-hairline bg-surface p-5 shadow-theme-card dark:border-hairline dark:bg-surface">
-              <h2 className="font-display text-base font-bold text-ink dark:text-ink">
-                儲存池與冷熱分離掛載狀態（storage_roots）
-              </h2>
-              <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-                {overview.storage_roots.map((root) => (
-                  <div
-                    key={root.root_id}
-                    className="rounded-theme-input border border-hairline bg-subtle/45 p-3.5 text-xs dark:border-hairline dark:bg-subtle/45"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-ink dark:text-ink">
-                          {root.root_code}
-                        </span>
-                        <span className="text-ink-muted dark:text-ink-muted">
-                          {root.display_name}
-                        </span>
-                      </div>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-theme-pill px-2 py-0.5 text-[10px] font-semibold ${
-                          root.mounted
-                            ? 'bg-stock-soft text-stock dark:bg-stock-soft dark:text-stock'
-                            : 'bg-surface text-ink-muted dark:bg-surface dark:text-ink-muted'
-                        }`}
-                      >
-                        {root.mounted ? (
-                          <>
-                            <CheckCircle2 className="h-3 w-3" />
-                            已掛載
-                          </>
-                        ) : (
-                          <>
-                            <XCircle className="h-3 w-3" />
-                            未掛載 / 離線
-                          </>
-                        )}
-                      </span>
-                    </div>
-                    <div className="mt-1.5 break-all font-mono text-[11px] text-ink-muted dark:text-ink-muted">
-                      {root.nas_linux_path}
-                    </div>
-                    <div className="mt-2 flex items-center gap-3 font-mono text-[11px] tabular-nums text-ink-muted dark:text-ink-muted">
-                      <span>現役檔案：{formatNumber(root.present_files)}</span>
-                      <span>影片檔：{formatNumber(root.present_videos)}</span>
-                    </div>
+          {/* 儲存池掛載狀態（按名稱排序、在線展開顯示、離線預設收合；含 Aria2 下載池監控） */}
+          {overview && (() => {
+            const sortedRoots = [...overview.storage_roots].sort((a, b) =>
+              a.root_code.localeCompare(b.root_code, 'en', { sensitivity: 'base' })
+            );
+            const mountedRoots = sortedRoots.filter((r) => r.mounted);
+            const offlineRoots = sortedRoots.filter((r) => !r.mounted);
+
+            const renderRootCard = (root: OverviewStatsResponse['storage_roots'][number]) => (
+              <div
+                key={root.root_code}
+                className="rounded-theme-input border border-hairline bg-subtle/45 p-3.5 text-xs dark:border-hairline dark:bg-subtle/45"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="font-mono font-bold text-ink dark:text-ink">
+                      {root.root_code}
+                    </span>
+                    <span className="truncate text-ink-muted dark:text-ink-muted">
+                      {root.display_name}
+                    </span>
                   </div>
-                ))}
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-theme-pill px-2 py-0.5 text-[10px] font-semibold ${
+                      root.mounted
+                        ? 'bg-stock-soft text-stock dark:bg-stock-soft dark:text-stock'
+                        : 'bg-surface text-ink-muted dark:bg-surface dark:text-ink-muted'
+                    }`}
+                  >
+                    {root.mounted ? (
+                      <>
+                        <CheckCircle2 className="h-3 w-3" />
+                        已掛載
+                      </>
+                    ) : (
+                      <>
+                        <XCircle className="h-3 w-3" />
+                        未掛載 / 離線
+                      </>
+                    )}
+                  </span>
+                </div>
+                <div className="mt-1.5 break-all font-mono text-[11px] text-ink-muted dark:text-ink-muted">
+                  {root.nas_linux_path}
+                </div>
+                <div className="mt-2 flex items-center gap-3 font-mono text-[11px] tabular-nums text-ink-muted dark:text-ink-muted">
+                  <span>
+                    {root.root_id < 0 ? '待入庫檔案' : '現役檔案'}：{formatNumber(root.present_files)}
+                  </span>
+                  <span>影片檔：{formatNumber(root.present_videos)}</span>
+                </div>
               </div>
-            </section>
-          )}
+            );
+
+            return (
+              <section className="rounded-theme-card border border-hairline bg-surface p-5 shadow-theme-card dark:border-hairline dark:bg-surface">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-display text-base font-bold text-ink dark:text-ink">
+                    儲存池與冷熱分離掛載狀態（storage_roots）
+                  </h2>
+                  <span className="font-mono text-[11px] text-ink-muted dark:text-ink-muted">
+                    在線 {mountedRoots.length} · 離線 {offlineRoots.length}
+                  </span>
+                </div>
+
+                {mountedRoots.length > 0 ? (
+                  <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {mountedRoots.map(renderRootCard)}
+                  </div>
+                ) : (
+                  <div className="mt-3 rounded-theme-input border border-dashed border-hairline bg-subtle/35 px-4 py-5 text-center text-xs text-ink-muted dark:border-hairline dark:bg-subtle/35 dark:text-ink-muted">
+                    目前沒有在線掛載的儲存池。
+                  </div>
+                )}
+
+                {offlineRoots.length > 0 && (
+                  <div className="mt-4">
+                    <button
+                      type="button"
+                      aria-expanded={showOfflineRoots}
+                      onClick={() => setShowOfflineRoots((v) => !v)}
+                      className="tactile-press flex w-full items-center justify-between gap-2 rounded-theme-input border border-hairline bg-subtle/50 px-3.5 py-2 text-xs font-medium text-ink-muted hover:border-accent/40 hover:text-ink dark:border-hairline dark:bg-subtle/50 dark:text-ink-muted dark:hover:text-ink"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        {showOfflineRoots ? (
+                          <ChevronDown className="h-4 w-4" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4" />
+                        )}
+                        <span>未掛載 / 離線儲存池（{offlineRoots.length}）</span>
+                      </span>
+                      <span className="text-[11px]">
+                        {showOfflineRoots ? '點擊收合' : '點擊展開'}
+                      </span>
+                    </button>
+
+                    {showOfflineRoots && (
+                      <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                        {offlineRoots.map(renderRootCard)}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            );
+          })()}
 
           {/* 近期掃描與匯入紀錄 */}
           {overview && overview.recent_runs.length > 0 && (
