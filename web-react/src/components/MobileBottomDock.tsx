@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { FolderSearch, Search, Sparkles, Wrench } from 'lucide-react';
+import { Search, Wrench } from 'lucide-react';
 import { NAV_ITEMS } from '../data/mockData';
 
 export interface MobileBottomDockProps {
@@ -15,19 +15,13 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
 }) => {
   const location = useLocation();
   const visibleItems = readonlyMode
-    ? NAV_ITEMS.filter((i) => i.to !== '/triage').map((i) =>
-        i.to === '/ops' ? { ...i, shortLabel: '統計' } : i
-      )
+    ? NAV_ITEMS.map((i) => (i.to === '/ops' ? { ...i, shortLabel: '典藏統計' } : i))
     : NAV_ITEMS;
 
-  const renderIcon = (icon: 'search' | 'folder' | 'triage' | 'ops') => {
+  const renderIcon = (icon: 'search' | 'ops') => {
     switch (icon) {
       case 'search':
         return <Search className="h-4 w-4" />;
-      case 'folder':
-        return <FolderSearch className="h-4 w-4" />;
-      case 'triage':
-        return <Sparkles className="h-4 w-4" />;
       case 'ops':
         return <Wrench className="h-4 w-4" />;
     }
@@ -38,11 +32,7 @@ export const MobileBottomDock: React.FC<MobileBottomDockProps> = ({
       aria-label="行動端底部導覽"
       className="pb-safe fixed inset-x-0 bottom-0 z-30 px-3 pt-2 md:hidden"
     >
-      <div
-        className={`mx-auto grid max-w-md gap-1 rounded-theme-card border border-hairline bg-surface/92 p-1.5 shadow-theme-card backdrop-blur-xl dark:border-hairline dark:bg-surface/92 ${
-          readonlyMode ? 'grid-cols-3' : 'grid-cols-4'
-        }`}
-      >
+      <div className="mx-auto grid max-w-md grid-cols-2 gap-1 rounded-theme-card border border-hairline bg-surface/92 p-1.5 shadow-theme-card backdrop-blur-xl dark:border-hairline dark:bg-surface/92">
         {visibleItems.map((item) => {
           const active =
             item.to === '/'

@@ -531,6 +531,70 @@ class TestWebAPI(unittest.TestCase):
             ro_server.shutdown()
             ro_server.server_close()
 
+    def test_review_stock_filter(self) -> None:
+        from datetime import datetime, timedelta, timezone
+
+        now = datetime.now(timezone(timedelta(hours=8)))
+        recent_ts = (now - timedelta(days=5)).strftime("%Y-%m-%d %H:%M:%S")
+        old_ts = (now - timedelta(days=45)).strftime("%Y-%m-%d %H:%M:%S")
+
+        conn = connect_db(self.db_path)
+        with EvaWriter(conn=conn, auto_fts=False) as w:
+            # 符合審查條件：近 30 日 + 無 NAS 在庫 + 有磁力 + 有封面（來源 cover_url）
+            v_ok, _ = w.find_or_create_coded_video("REV-001", title="符合審查")
+            conn.execute("UPDATE videos SET created_at=? WHERE video_id=?", (recent_ts, v_ok))
+            w.upsert_video_source(v_ok, "javdb", cover_url="https://example.com/rev001.jpg")
+            w.upsert_magnets(
+                v_ok,
+                "javdb",
+                [{
+                    "info_hash": "1111111111111111111111111111111111111111",
+                    "magnet_uri": "magnet:?xt=urn:btih:1111111111111111111111111111111111111111",
+                    "size_bytes": 1000,
+                }],
+            )
+
+            # 超過 30 日（應排除）
+            v_old, _ = w.find_or_create_coded_video("REV-OLD", title="逾期")
+            conn.execute("UPDATE videos SET created_at=? WHERE video_id=?", (old_ts, v_old))
+            w.upsert_video_source(v_old, "javdb", cover_url="https://example.com/revold.jpg")
+            w.upsert_magnets(
+                v_old,
+                "javdb",
+                [{
+                    "info_hash": "2222222222222222222222222222222222222222",
+                    "magnet_uri": "magnet:?xt=urn:btih:2222222222222222222222222222222222222222",
+                    "size_bytes": 1000,
+                }],
+            )
+
+            # 無磁力（應排除）
+            v_nomag, _ = w.find_or_create_coded_video("REV-NOMAG", title="無磁力")
+            conn.execute("UPDATE videos SET created_at=? WHERE video_id=?", (recent_ts, v_nomag))
+            w.upsert_video_source(v_nomag, "javdb", cover_url="https://example.com/revnomag.jpg")
+
+            # 無封面（應排除）
+            v_nocov, _ = w.find_or_create_coded_video("REV-NOCOV", title="無封面")
+            conn.execute("UPDATE videos SET created_at=? WHERE video_id=?", (recent_ts, v_nocov))
+            w.upsert_magnets(
+                v_nocov,
+                "javdb",
+                [{
+                    "info_hash": "3333333333333333333333333333333333333333",
+                    "magnet_uri": "magnet:?xt=urn:btih:3333333333333333333333333333333333333333",
+                    "size_bytes": 1000,
+                }],
+            )
+
+            # 已有 NAS 在庫（self.vid1，即使更新為最近 30 日仍應排除）
+            conn.execute("UPDATE videos SET created_at=? WHERE video_id=?", (recent_ts, self.vid1))
+        conn.close()
+
+        st, res = self._req_json("GET", "/api/search?stock=review")
+        self.assertEqual(st, 200)
+        codes = [it["canonical_code"] for it in res["items"]]
+        self.assertEqual(codes, ["REV-001"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -42,3 +42,11 @@
 ## 七、多來源爬蟲模組化架構
 - 外部來源統一置於 `eva/sources/`，共用 HTTP / Proxy / 限速 / 重試 / 封面下載驗證抽離於 `eva/sources/common.py` 與 `base.py`。
 - 每個來源各自獨立 `.py`（`jav_pilot.py`、`javbus.py`、`javdb.py`、`dmm_fanza.py`、`local_nfo.py`），透過 `EVA_ENRICH_SOURCES` 控制 Fallback 順序。
+
+## 八、上線前變更紀錄（`docs/CHANGELOG.md`）
+- 每次正式上線（執行 `go production`）前，必須先維護 `docs/CHANGELOG.md`，再進行 `README*.md` 更新、commit、push 與正式環境部署。
+- **語言規定**：`docs/CHANGELOG.md` **僅使用繁體中文**（不需建立英文或簡體中文版本）。
+- **格式規定**：嚴格遵循 [Keep a Changelog 1.1.0（繁體中文）](https://keepachangelog.com/zh-TW/1.1.0/) 規範：
+  - 檔頭固定為 `# 更新日誌` 並附上 Keep a Changelog 與語意化版本說明。
+  - 頂部保留 `## [未發布]` 區塊記錄開發中變更；正式上線時將該次變更歸入對應版本與日期（`## [X.Y.Z] - YYYY-MM-DD`，依日期倒序排列），並維持空白的 `## [未發布]` 區塊供後續使用。
+  - 變更項目以人類易讀的繁體中文敘述撰寫（禁止直接貼上原始 `git log`），依類型分類於 `### 新增`、`### 變更`、`### 棄用`、`### 移除`、`### 修復`、`### 安全性`（僅保留本次有項目的分類）。

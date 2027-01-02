@@ -1,19 +1,14 @@
 import React from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   Film,
-  FolderSearch,
-  HardDrive,
   Moon,
   RefreshCw,
-  Search,
-  Sparkles,
   Sun,
   Wrench,
 } from 'lucide-react';
 import {
   APP_BRAND,
-  NAV_ITEMS,
   PATH_MODE_OPTIONS,
   formatNumber,
 } from '../data/mockData';
@@ -27,7 +22,6 @@ export interface TopNavBarProps {
   readonly readonlyMode?: boolean;
   readonly onToggleColorMode: () => void;
   readonly onChangePathMode: (mode: PathMode) => void;
-  readonly onOpenScanModal: () => void;
 }
 
 export const TopNavBar: React.FC<TopNavBarProps> = ({
@@ -38,32 +32,11 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
   readonlyMode = false,
   onToggleColorMode,
   onChangePathMode,
-  onOpenScanModal,
 }) => {
-  const location = useLocation();
-  const visibleNavItems = readonlyMode
-    ? NAV_ITEMS.filter((i) => i.to !== '/triage').map((i) =>
-        i.to === '/ops' ? { ...i, label: '典藏統計' } : i
-      )
-    : NAV_ITEMS;
-
-  const renderNavIcon = (icon: 'search' | 'folder' | 'triage' | 'ops') => {
-    switch (icon) {
-      case 'search':
-        return <Search className="h-4 w-4" />;
-      case 'folder':
-        return <FolderSearch className="h-4 w-4" />;
-      case 'triage':
-        return <Sparkles className="h-4 w-4" />;
-      case 'ops':
-        return <Wrench className="h-4 w-4" />;
-    }
-  };
-
   return (
     <header className="sticky top-0 z-30 w-full px-3 pt-2.5 sm:px-5 sm:pt-3">
       <div className="mx-auto flex max-w-stage items-center justify-between gap-2 rounded-theme-card border border-hairline bg-surface/85 px-3.5 py-2.5 shadow-theme-card backdrop-blur-xl transition-all dark:border-hairline dark:bg-surface/85 sm:px-5">
-        {/* 品牌 Logo（永遠為 <Link to="/"> 方便桌面與平板隨時回首頁） */}
+        {/* 品牌 Logo（點擊隨時返回首頁） */}
         <Link
           to="/"
           className="group flex min-w-0 items-center gap-2.5 focus:outline-none"
@@ -85,34 +58,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
           </div>
         </Link>
 
-        {/* 桌面與平板中段導覽分頁 */}
-        <nav
-          aria-label="主導覽列"
-          className="hidden items-center gap-1 md:flex"
-        >
-          {visibleNavItems.map((item) => {
-            const active =
-              item.to === '/'
-                ? location.pathname === '/'
-                : location.pathname.startsWith(item.to);
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                className={`tactile-press relative flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
-                  active
-                    ? 'bg-accent text-white shadow-theme-btn dark:bg-accent dark:text-canvas'
-                    : 'text-ink-muted hover:bg-subtle hover:text-ink dark:text-ink-muted dark:hover:bg-subtle dark:hover:text-ink'
-                }`}
-              >
-                {renderNavIcon(item.icon)}
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* 右側控制列：路徑格式、亮暗模式、NAS 掃描 */}
+        {/* 右側控制列：路徑格式、亮暗模式、系統維運 */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {/* 路徑格式切換（平板與桌面顯示） */}
           <div
@@ -154,24 +100,19 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
             )}
           </button>
 
-          {/* NAS 掃描按鈕（唯讀查詢模式自動隱藏） */}
-          {!readonlyMode && (
-            <button
-              type="button"
-              onClick={onOpenScanModal}
-              title="執行 NAS 增量掃描"
-              className="tactile-press flex items-center gap-1.5 rounded-theme-pill bg-accent px-3 py-1.5 text-xs font-semibold text-white shadow-theme-btn hover:bg-accent-deep dark:bg-accent dark:text-canvas dark:hover:bg-accent-deep"
-            >
-              {scanRunning ? (
-                <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <HardDrive className="h-3.5 w-3.5" />
-              )}
-              <span className="hidden sm:inline">
-                {scanRunning ? '掃描中' : 'NAS 掃描'}
-              </span>
-            </button>
-          )}
+          {/* 系統維運入口（唯讀模式顯示「典藏統計」，內含舊路徑反查、待識別轉正與 NAS 掃描） */}
+          <Link
+            to="/ops"
+            title={readonlyMode ? '典藏統計' : '系統維運（含舊路徑反查、待識別轉正、NAS 掃描）'}
+            className="tactile-press flex items-center gap-1.5 rounded-theme-pill bg-accent px-3 py-1.5 text-xs font-semibold text-white shadow-theme-btn hover:bg-accent-deep dark:bg-accent dark:text-canvas dark:hover:bg-accent-deep"
+          >
+            {scanRunning && !readonlyMode ? (
+              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Wrench className="h-3.5 w-3.5" />
+            )}
+            <span>{readonlyMode ? '典藏統計' : scanRunning ? '掃描中' : '系統維運'}</span>
+          </Link>
         </div>
       </div>
     </header>

@@ -1,36 +1,76 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   Database,
   Download,
+  FolderSearch,
   HardDrive,
   RefreshCw,
+  Sparkles,
   Users,
+  Wrench,
   XCircle,
 } from 'lucide-react';
 import { fetchTopActors, triggerDbBackup } from '../api/client';
 import { formatBytes, formatNumber } from '../data/mockData';
-import type { OverviewStatsResponse, TopActorItem } from '../types/eva';
+import type { OverviewStatsResponse, PathMode, TopActorItem } from '../types/eva';
+import LocationLookupPage from './LocationLookupPage';
+import TriagePage from './TriagePage';
+
+type OpsTab = 'overview' | 'lookup' | 'triage';
 
 export interface SystemOpsPageProps {
   readonly overview: OverviewStatsResponse | null;
+  readonly pathMode: PathMode;
+  readonly scanRunning?: boolean;
+  readonly triageVersion?: number;
   readonly readonlyMode?: boolean;
   readonly onRefreshOverview: () => void;
   readonly onOpenScanModal: () => void;
+  readonly onOpenVideo: (videoId: number) => void;
+  readonly onOpenPromote: (videoId: number) => void;
+  readonly onCopyText: (text: string, label: string) => void;
   readonly onNotify: (text: string, tone?: 'info' | 'success' | 'error') => void;
 }
 
 export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
   overview,
+  pathMode,
+  scanRunning = false,
+  triageVersion = 0,
   readonlyMode = false,
   onRefreshOverview,
   onOpenScanModal,
+  onOpenVideo,
+  onOpenPromote,
+  onCopyText,
   onNotify,
 }) => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [backingUp, setBackingUp] = useState(false);
   const [topActors, setTopActors] = useState<readonly TopActorItem[]>([]);
+
+  const rawTab = (searchParams.get('tab') || 'overview').toLowerCase();
+  const activeTab: OpsTab =
+    rawTab === 'lookup'
+      ? 'lookup'
+      : rawTab === 'triage' && !readonlyMode
+        ? 'triage'
+        : 'overview';
+
+  const handleSelectTab = (tab: OpsTab) => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'overview') {
+      next.delete('tab');
+      next.delete('q');
+    } else {
+      next.set('tab', tab);
+      if (tab !== 'lookup') next.delete('q');
+    }
+    setSearchParams(next, { replace: true });
+  };
 
   useEffect(() => {
     fetchTopActors('', 24)
@@ -54,205 +94,274 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
     }
   };
 
+  const tabs: readonly { readonly id: OpsTab; readonly label: string; readonly icon: React.ReactNode }[] = [
+    {
+      id: 'overview',
+      label: readonlyMode ? '典藏統計' : '系統總覽',
+      icon: <Wrench className="h-3.5 w-3.5" />,
+    },
+    {
+      id: 'lookup',
+      label: '舊路徑反查',
+      icon: <FolderSearch className="h-3.5 w-3.5" />,
+    },
+    ...(!readonlyMode
+      ? [
+          {
+            id: 'triage' as OpsTab,
+            label: '待識別轉正',
+            icon: <Sparkles className="h-3.5 w-3.5" />,
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div className="space-y-5">
-      {/* 系統操作與資料庫健康度 */}
-      <section className="rounded-theme-card border border-hairline bg-surface p-5 shadow-theme-card dark:border-hairline dark:bg-surface">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="inline-flex items-center gap-2 font-display text-lg font-bold text-ink dark:text-ink sm:text-xl">
-              <Database className="h-5 w-5 text-accent dark:text-accent" />
-              <span>
-                {readonlyMode ? '典藏統計與儲存池狀態（唯讀模式）' : '系統維運、儲存池狀態與熱備份'}
-              </span>
-            </h1>
-            <p className="mt-1 font-mono text-xs text-ink-muted dark:text-ink-muted">
-              mv.db 大小：{formatBytes(overview?.db_size_bytes)} · SQLite WAL + FTS5 Trigram
-            </p>
-          </div>
+      {/* 系統維運分頁切換列（整合系統總覽、舊路徑反查、待識別轉正） */}
+      <div className="flex flex-wrap items-center gap-2 rounded-theme-card border border-hairline bg-surface p-2 shadow-theme-card dark:border-hairline dark:bg-surface">
+        {tabs.map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => handleSelectTab(tab.id)}
+              className={`tactile-press inline-flex items-center gap-1.5 rounded-theme-pill px-4 py-1.5 text-xs font-semibold transition-all ${
+                active
+                  ? 'bg-accent text-white shadow-theme-btn dark:bg-accent dark:text-canvas'
+                  : 'border border-transparent text-ink-muted hover:bg-subtle hover:text-ink dark:text-ink-muted dark:hover:bg-subtle dark:hover:text-ink'
+              }`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
 
-          {!readonlyMode && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={onOpenScanModal}
-                className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill bg-accent px-4 py-2 text-xs font-semibold text-white shadow-theme-btn dark:bg-accent dark:text-canvas"
-              >
-                <HardDrive className="h-3.5 w-3.5" />
-                <span>執行增量掃描</span>
-              </button>
-              <button
-                type="button"
-                disabled={backingUp}
-                onClick={handleBackup}
-                className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill border border-hairline bg-subtle px-4 py-2 text-xs font-semibold text-ink shadow-theme-btn hover:border-stock disabled:opacity-50 dark:border-hairline dark:bg-subtle dark:text-ink"
-              >
-                {backingUp ? (
-                  <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Download className="h-3.5 w-3.5 text-stock dark:text-stock" />
-                )}
-                <span>{backingUp ? '備份中…' : '線上熱備份 mv.db'}</span>
-              </button>
-            </div>
-          )}
-        </div>
+      {activeTab === 'lookup' && (
+        <LocationLookupPage
+          pathMode={pathMode}
+          onOpenVideo={onOpenVideo}
+          onCopyText={onCopyText}
+        />
+      )}
 
-        {/* 16 項核心計數矩陣 */}
-        {overview && (
-          <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-            {[
-              ['有番號作品', formatNumber(overview.counts.coded_videos)],
-              ['中字作品 (_C)', formatNumber(overview.counts.ch_sub_videos)],
-              ['清晰無碼 (_LTX)', formatNumber(overview.counts.ltx_magnets)],
-              ['已鎖定元數據', formatNumber(overview.counts.locked_videos)],
-              ['缺片名待補完', formatNumber(overview.counts.code_only_videos)],
-              ['本機封面檔數', formatNumber(overview.counts.nas_cover_files)],
-              ['現役位置節點', formatNumber(overview.counts.active_locations)],
-              ['歷史遷出位置', formatNumber(overview.counts.historical_locations)],
-              ['路徑遷移事件', formatNumber(overview.counts.total_transitions)],
-              ['待識別 / 無番號', `${overview.counts.unidentified_videos} / ${overview.counts.uncoded_videos}`],
-            ].map(([label, val]) => (
-              <div
-                key={label}
-                className="rounded-theme-input border border-hairline bg-subtle/55 p-3 dark:border-hairline dark:bg-subtle/55"
-              >
-                <div className="text-[11px] text-ink-muted dark:text-ink-muted">{label}</div>
-                <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-ink dark:text-ink">
-                  {val}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      {activeTab === 'triage' && !readonlyMode && (
+        <TriagePage
+          refreshVersion={triageVersion}
+          onOpenVideo={onOpenVideo}
+          onOpenPromote={onOpenPromote}
+          onNotify={onNotify}
+        />
+      )}
 
-      {/* 儲存池掛載狀態（含 SPA 冷儲存與 EVA_COVERS 本機長開封面池） */}
-      {overview && (
-        <section className="rounded-theme-card border border-hairline bg-surface p-5 shadow-theme-card dark:border-hairline dark:bg-surface">
-          <h2 className="font-display text-base font-bold text-ink dark:text-ink">
-            儲存池與冷熱分離掛載狀態（storage_roots）
-          </h2>
-          <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-            {overview.storage_roots.map((root) => (
-              <div
-                key={root.root_id}
-                className="rounded-theme-input border border-hairline bg-subtle/45 p-3.5 text-xs dark:border-hairline dark:bg-subtle/45"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-ink dark:text-ink">
-                      {root.root_code}
-                    </span>
-                    <span className="text-ink-muted dark:text-ink-muted">
-                      {root.display_name}
-                    </span>
-                  </div>
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-theme-pill px-2 py-0.5 text-[10px] font-semibold ${
-                      root.mounted
-                        ? 'bg-stock-soft text-stock dark:bg-stock-soft dark:text-stock'
-                        : 'bg-surface text-ink-muted dark:bg-surface dark:text-ink-muted'
-                    }`}
-                  >
-                    {root.mounted ? (
-                      <>
-                        <CheckCircle2 className="h-3 w-3" />
-                        已掛載
-                      </>
-                    ) : (
-                      <>
-                        <XCircle className="h-3 w-3" />
-                        未掛載 / 離線
-                      </>
-                    )}
+      {activeTab === 'overview' && (
+        <>
+          {/* 系統操作與資料庫健康度 */}
+          <section className="rounded-theme-card border border-hairline bg-surface p-5 shadow-theme-card dark:border-hairline dark:bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 className="inline-flex items-center gap-2 font-display text-lg font-bold text-ink dark:text-ink sm:text-xl">
+                  <Database className="h-5 w-5 text-accent dark:text-accent" />
+                  <span>
+                    {readonlyMode ? '典藏統計與儲存池狀態（唯讀模式）' : '系統維運、儲存池狀態與熱備份'}
                   </span>
-                </div>
-                <div className="mt-1.5 break-all font-mono text-[11px] text-ink-muted dark:text-ink-muted">
-                  {root.nas_linux_path}
-                </div>
-                <div className="mt-2 flex items-center gap-3 font-mono text-[11px] tabular-nums text-ink-muted dark:text-ink-muted">
-                  <span>現役檔案：{formatNumber(root.present_files)}</span>
-                  <span>影片檔：{formatNumber(root.present_videos)}</span>
-                </div>
+                </h1>
+                <p className="mt-1 font-mono text-xs text-ink-muted dark:text-ink-muted">
+                  mv.db 大小：{formatBytes(overview?.db_size_bytes)} · SQLite WAL + FTS5 Trigram
+                </p>
               </div>
-            ))}
-          </div>
-        </section>
-      )}
 
-      {/* 熱門典藏演員快速探索 */}
-      {topActors.length > 0 && (
-        <section className="rounded-theme-card border border-hairline bg-surface p-5 shadow-theme-card dark:border-hairline dark:bg-surface">
-          <h2 className="inline-flex items-center gap-2 font-display text-base font-bold text-ink dark:text-ink">
-            <Users className="h-4 w-4 text-accent dark:text-accent" />
-            <span>熱門典藏演員（點擊立即檢索）</span>
-          </h2>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {topActors.map((a) => (
-              <button
-                key={a.actor_id}
-                type="button"
-                onClick={() => navigate(`/?actor=${encodeURIComponent(a.canonical_name)}`)}
-                className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill border border-hairline bg-subtle px-3 py-1.5 text-xs font-medium text-ink shadow-theme-btn hover:border-accent hover:text-accent dark:border-hairline dark:bg-subtle dark:text-ink dark:hover:text-accent"
-              >
-                <span>{a.canonical_name}</span>
-                <span className="font-mono text-[10px] text-ink-muted dark:text-ink-muted">
-                  {a.video_count}
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+              {!readonlyMode && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onOpenScanModal}
+                    className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill bg-accent px-4 py-2 text-xs font-semibold text-white shadow-theme-btn dark:bg-accent dark:text-canvas"
+                  >
+                    {scanRunning ? (
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <HardDrive className="h-3.5 w-3.5" />
+                    )}
+                    <span>{scanRunning ? '掃描執行中…' : 'NAS 掃描'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={backingUp}
+                    onClick={handleBackup}
+                    className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill border border-hairline bg-subtle px-4 py-2 text-xs font-semibold text-ink shadow-theme-btn hover:border-stock disabled:opacity-50 dark:border-hairline dark:bg-subtle dark:text-ink"
+                  >
+                    {backingUp ? (
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5 text-stock dark:text-stock" />
+                    )}
+                    <span>{backingUp ? '備份中…' : '線上熱備份 mv.db'}</span>
+                  </button>
+                </div>
+              )}
+            </div>
 
-      {/* 近期掃描與匯入紀錄 */}
-      {overview && overview.recent_runs.length > 0 && (
-        <section className="rounded-theme-card border border-hairline bg-surface p-5 shadow-theme-card dark:border-hairline dark:bg-surface">
-          <h2 className="font-display text-base font-bold text-ink dark:text-ink">
-            近期任務稽核紀錄（ingestion_runs）
-          </h2>
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[600px] text-left text-xs">
-              <thead>
-                <tr className="border-b border-hairline font-mono text-[11px] text-ink-muted dark:border-hairline dark:text-ink-muted">
-                  <th className="py-2 pr-3">ID</th>
-                  <th className="py-2 pr-3">類型</th>
-                  <th className="py-2 pr-3">目標</th>
-                  <th className="py-2 pr-3">時間</th>
-                  <th className="py-2 pr-3">掃描 / 新增 / 搬移</th>
-                  <th className="py-2">狀態</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-hairline/60 dark:divide-hairline/60">
-                {overview.recent_runs.map((run) => (
-                  <tr key={run.run_id} className="font-mono text-[11px] tabular-nums">
-                    <td className="py-2 pr-3 text-ink-muted dark:text-ink-muted">#{run.run_id}</td>
-                    <td className="py-2 pr-3 font-medium text-ink dark:text-ink">{run.runner_type}</td>
-                    <td className="max-w-[180px] truncate py-2 pr-3 text-ink-muted dark:text-ink-muted">
-                      {run.target || '-'}
-                    </td>
-                    <td className="py-2 pr-3 text-ink-muted dark:text-ink-muted">{run.started_at}</td>
-                    <td className="py-2 pr-3 text-ink dark:text-ink">
-                      {run.items_scanned} / +{run.items_added} / ⇄{run.items_moved}
-                    </td>
-                    <td className="py-2">
+            {/* 核心計數矩陣 */}
+            {overview && (
+              <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+                {[
+                  ['有番號作品', formatNumber(overview.counts.coded_videos)],
+                  ['中字作品 (_C)', formatNumber(overview.counts.ch_sub_videos)],
+                  ['清晰無碼 (_LTX)', formatNumber(overview.counts.ltx_magnets)],
+                  ['已鎖定元數據', formatNumber(overview.counts.locked_videos)],
+                  ['缺片名待補完', formatNumber(overview.counts.code_only_videos)],
+                  ['本機封面檔數', formatNumber(overview.counts.nas_cover_files)],
+                  ['現役位置節點', formatNumber(overview.counts.active_locations)],
+                  ['歷史遷出位置', formatNumber(overview.counts.historical_locations)],
+                  ['路徑遷移事件', formatNumber(overview.counts.total_transitions)],
+                  ['待識別 / 無番號', `${overview.counts.unidentified_videos} / ${overview.counts.uncoded_videos}`],
+                ].map(([label, val]) => (
+                  <div
+                    key={label}
+                    className="rounded-theme-input border border-hairline bg-subtle/55 p-3 dark:border-hairline dark:bg-subtle/55"
+                  >
+                    <div className="text-[11px] text-ink-muted dark:text-ink-muted">{label}</div>
+                    <div className="mt-1 font-mono text-sm font-semibold tabular-nums text-ink dark:text-ink">
+                      {val}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* 儲存池掛載狀態（含 SPA 冷儲存與 EVA_COVERS 本機長開封面池） */}
+          {overview && (
+            <section className="rounded-theme-card border border-hairline bg-surface p-5 shadow-theme-card dark:border-hairline dark:bg-surface">
+              <h2 className="font-display text-base font-bold text-ink dark:text-ink">
+                儲存池與冷熱分離掛載狀態（storage_roots）
+              </h2>
+              <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                {overview.storage_roots.map((root) => (
+                  <div
+                    key={root.root_id}
+                    className="rounded-theme-input border border-hairline bg-subtle/45 p-3.5 text-xs dark:border-hairline dark:bg-subtle/45"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-bold text-ink dark:text-ink">
+                          {root.root_code}
+                        </span>
+                        <span className="text-ink-muted dark:text-ink-muted">
+                          {root.display_name}
+                        </span>
+                      </div>
                       <span
-                        className={`rounded-theme-pill px-2 py-0.5 text-[10px] font-semibold ${
-                          run.status === 'completed'
+                        className={`inline-flex items-center gap-1 rounded-theme-pill px-2 py-0.5 text-[10px] font-semibold ${
+                          root.mounted
                             ? 'bg-stock-soft text-stock dark:bg-stock-soft dark:text-stock'
-                            : 'bg-danger-soft text-danger dark:bg-danger-soft dark:text-danger'
+                            : 'bg-surface text-ink-muted dark:bg-surface dark:text-ink-muted'
                         }`}
                       >
-                        {run.status}
+                        {root.mounted ? (
+                          <>
+                            <CheckCircle2 className="h-3 w-3" />
+                            已掛載
+                          </>
+                        ) : (
+                          <>
+                            <XCircle className="h-3 w-3" />
+                            未掛載 / 離線
+                          </>
+                        )}
                       </span>
-                    </td>
-                  </tr>
+                    </div>
+                    <div className="mt-1.5 break-all font-mono text-[11px] text-ink-muted dark:text-ink-muted">
+                      {root.nas_linux_path}
+                    </div>
+                    <div className="mt-2 flex items-center gap-3 font-mono text-[11px] tabular-nums text-ink-muted dark:text-ink-muted">
+                      <span>現役檔案：{formatNumber(root.present_files)}</span>
+                      <span>影片檔：{formatNumber(root.present_videos)}</span>
+                    </div>
+                  </div>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+              </div>
+            </section>
+          )}
+
+          {/* 熱門典藏演員快速探索 */}
+          {topActors.length > 0 && (
+            <section className="rounded-theme-card border border-hairline bg-surface p-5 shadow-theme-card dark:border-hairline dark:bg-surface">
+              <h2 className="inline-flex items-center gap-2 font-display text-base font-bold text-ink dark:text-ink">
+                <Users className="h-4 w-4 text-accent dark:text-accent" />
+                <span>熱門典藏演員（點擊立即檢索）</span>
+              </h2>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {topActors.map((a) => (
+                  <button
+                    key={a.actor_id}
+                    type="button"
+                    onClick={() => navigate(`/?actor=${encodeURIComponent(a.canonical_name)}`)}
+                    className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill border border-hairline bg-subtle px-3 py-1.5 text-xs font-medium text-ink shadow-theme-btn hover:border-accent hover:text-accent dark:border-hairline dark:bg-subtle dark:text-ink dark:hover:text-accent"
+                  >
+                    <span>{a.canonical_name}</span>
+                    <span className="font-mono text-[10px] text-ink-muted dark:text-ink-muted">
+                      {a.video_count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* 近期掃描與匯入紀錄 */}
+          {overview && overview.recent_runs.length > 0 && (
+            <section className="rounded-theme-card border border-hairline bg-surface p-5 shadow-theme-card dark:border-hairline dark:bg-surface">
+              <h2 className="font-display text-base font-bold text-ink dark:text-ink">
+                近期任務稽核紀錄（ingestion_runs）
+              </h2>
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full min-w-[600px] text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-hairline font-mono text-[11px] text-ink-muted dark:border-hairline dark:text-ink-muted">
+                      <th className="py-2 pr-3">ID</th>
+                      <th className="py-2 pr-3">類型</th>
+                      <th className="py-2 pr-3">目標</th>
+                      <th className="py-2 pr-3">時間</th>
+                      <th className="py-2 pr-3">掃描 / 新增 / 搬移</th>
+                      <th className="py-2">狀態</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-hairline/60 dark:divide-hairline/60">
+                    {overview.recent_runs.map((run) => (
+                      <tr key={run.run_id} className="font-mono text-[11px] tabular-nums">
+                        <td className="py-2 pr-3 text-ink-muted dark:text-ink-muted">#{run.run_id}</td>
+                        <td className="py-2 pr-3 font-medium text-ink dark:text-ink">{run.runner_type}</td>
+                        <td className="max-w-[180px] truncate py-2 pr-3 text-ink-muted dark:text-ink-muted">
+                          {run.target || '-'}
+                        </td>
+                        <td className="py-2 pr-3 text-ink-muted dark:text-ink-muted">{run.started_at}</td>
+                        <td className="py-2 pr-3 text-ink dark:text-ink">
+                          {run.items_scanned} / +{run.items_added} / ⇄{run.items_moved}
+                        </td>
+                        <td className="py-2">
+                          <span
+                            className={`rounded-theme-pill px-2 py-0.5 text-[10px] font-semibold ${
+                              run.status === 'completed'
+                                ? 'bg-stock-soft text-stock dark:bg-stock-soft dark:text-stock'
+                                : 'bg-danger-soft text-danger dark:bg-danger-soft dark:text-danger'
+                            }`}
+                          >
+                            {run.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+        </>
       )}
     </div>
   );

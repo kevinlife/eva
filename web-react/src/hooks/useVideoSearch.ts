@@ -6,7 +6,7 @@ export const DEFAULT_SEARCH_QUERY: SearchQueryParams = {
   q: '',
   date_from: '',
   date_to: '',
-  stock: 'all',
+  stock: 'review',
   root_code: '',
   is_ch_sub: false,
   is_4k: false,

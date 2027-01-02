@@ -2,7 +2,7 @@
 
 **Language:** **English** | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md)
 
-Personal media archive (`mv.db`), multi-source magnet aggregation, append-only physical location provenance tracking, and a dual-theme responsive Web query system.
+Personal media archive (`mv.db`), multi-source magnet aggregation, append-only physical location provenance tracking, and a responsive Web query system.
 
 ---
 
@@ -17,7 +17,8 @@ Personal media archive (`mv.db`), multi-source magnet aggregation, append-only p
   - **Mobile / Pixel Fold 11 Cover (`< 720px`)**: Single-column touch-friendly cards with one-tap copy path/magnet buttons and a floating bottom navigation dock.
 - **Fast Search & Filtering**:
   - SQLite FTS5 Trigram two-stage search by catalog code (including legacy aliases & compact keys), actor, Chinese/Japanese title, maker, release date range, and storage pool.
-  - Quick filters: **`All`**, **`In Stock`**, **`Magnet Only`**, **`Stock + Magnet`**, **`No Stock`**.
+  - Quick filters: **`All`**, **`Review`** (default — added within the last 30 days inclusive, with magnet links, cover, and no active NAS stock), **`In Stock`**, **`Magnet Only`**, **`Stock + Magnet`**, **`No Stock`**.
+  - Streamlined navigation: top bar removes the 4 center route tabs (brand logo returns home, right-side button opens **System Ops**, or **Archive Stats** in read-only mode); **System Ops** integrates **NAS Scan**, **Location Reverse Lookup**, and **Triage** via tabs (`?tab=overview|lookup|triage`, hidden in read-only mode), and the mobile bottom dock is simplified to **Search** and **System Ops**.
   - Quality & asset pills (ordered to match backend ranking logic, auto-wrapping across all viewports): **`High-Clarity Uncensored` (`清晰無碼` / `_LTX`) > `4K` > `Uncensored` (`無碼`) > `Chinese Sub` (`中字`) > `Has Cover` (`僅封面`) > `Multi-File` > `Code Only` > `FC2`**.
   - **One-Click Magnet Download (Non-Read-Only + No NAS Stock Only)**: magnet entries on works without active NAS files show **`Aria2 Download`** and **`115lite Download`** buttons with a confirmation modal (`POST /api/downloads/submit`, backed by read-only and in-stock guards).
   - Smart path detection: pasting `/`, `\`, or `CACHEDEV` fragments prompts a one-click jump to **Location Reverse Lookup**.
@@ -127,7 +128,8 @@ Both `data/mv.db` and `data/thumbs/` are mounted read-only (`:ro`).
 
 ---
 
-## 4. Design System Docs
+## 4. Design System & Changelog
+- Changelog (Traditional Chinese, Keep a Changelog 1.1.0): [docs/CHANGELOG.md](docs/CHANGELOG.md)
 - Overview: [DESIGN.md](DESIGN.md)
 - Style 1 (Serene Tactile Sanctuary): [.stitch/DESIGN-style1-healing.md](.stitch/DESIGN-style1-healing.md)
 - Style 2 (Velvet Cinema Atelier): [.stitch/DESIGN-style2-velvet.md](.stitch/DESIGN-style2-velvet.md)
@@ -136,7 +138,7 @@ Both `data/mv.db` and `data/thumbs/` are mounted read-only (`:ro`).
 
 ## 5. Development & Testing
 ```bash
-# Backend & API tests (18 tests)
+# Backend & API tests (24 tests)
 python3 -m unittest discover -s tests -v
 
 # Frontend validation & build (inside web-react/)

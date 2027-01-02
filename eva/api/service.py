@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from datetime import datetime, timedelta, timezone
 import hashlib
 import mimetypes
 from pathlib import Path, PurePosixPath
@@ -263,7 +264,7 @@ class EvaService:
         page_size = max(1, min(int(page_size or 24), 100))
 
         stock = (stock or "all").strip().lower()
-        if stock not in ("all", "in_stock", "magnet_only", "both", "none"):
+        if stock not in ("all", "review", "in_stock", "magnet_only", "both", "none"):
             raise ValueError(f"無效的 stock 篩選值：{stock}")
 
         if sort not in (
@@ -345,8 +346,20 @@ class EvaService:
             "EXISTS (SELECT 1 FROM media_files mf WHERE mf.video_id = v.video_id AND mf.asset_type = 'video' AND mf.status = 'present')"
         )
         has_mag_expr = "EXISTS (SELECT 1 FROM magnets mg WHERE mg.video_id = v.video_id)"
+        has_cover_expr = """(
+            EXISTS (SELECT 1 FROM media_files mf WHERE mf.video_id = v.video_id AND mf.asset_type IN ('cover', 'fanart') AND mf.status = 'present')
+            OR EXISTS (SELECT 1 FROM video_sources vs WHERE vs.video_id = v.video_id AND vs.cover_url IS NOT NULL AND TRIM(vs.cover_url) != '')
+        )"""
 
-        if stock == "in_stock":
+        if stock == "review":
+            cutoff_date = (
+                datetime.now(timezone(timedelta(hours=8))) - timedelta(days=30)
+            ).strftime("%Y-%m-%d")
+            where_clauses.append(
+                f"NOT {has_stock_expr} AND {has_mag_expr} AND {has_cover_expr} AND v.created_at IS NOT NULL AND substr(v.created_at, 1, 10) >= ?"
+            )
+            params.append(cutoff_date)
+        elif stock == "in_stock":
             where_clauses.append(has_stock_expr)
         elif stock == "magnet_only":
             where_clauses.append(f"NOT {has_stock_expr} AND {has_mag_expr}")
@@ -413,12 +426,7 @@ class EvaService:
         if code_only:
             where_clauses.append("(v.title IS NULL OR TRIM(v.title) = '')")
         if has_cover:
-            where_clauses.append(
-                """(
-                    EXISTS (SELECT 1 FROM media_files mf WHERE mf.video_id = v.video_id AND mf.asset_type IN ('cover', 'fanart') AND mf.status = 'present')
-                    OR EXISTS (SELECT 1 FROM video_sources vs WHERE vs.video_id = v.video_id AND vs.cover_url IS NOT NULL AND TRIM(vs.cover_url) != '')
-                )"""
-            )
+            where_clauses.append(has_cover_expr)
         if code_prefix.strip():
             pfx = code_prefix.strip().upper()
             where_clauses.append(

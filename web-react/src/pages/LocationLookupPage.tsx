@@ -53,7 +53,9 @@ export const LocationLookupPage: React.FC<LocationLookupPageProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!input.trim()) return;
-    setSearchParams({ q: input.trim() }, { replace: true });
+    const next = new URLSearchParams(searchParams);
+    next.set('q', input.trim());
+    setSearchParams(next, { replace: true });
     runLookup(input);
   };
 

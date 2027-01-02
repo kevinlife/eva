@@ -71,7 +71,7 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
 
   const hasActiveFilters =
     Boolean(query.q.trim()) ||
-    query.stock !== 'all' ||
+    query.stock !== 'review' ||
     Boolean(query.date_from) ||
     Boolean(query.date_to) ||
     Boolean(query.root_code) ||

@@ -17,14 +17,12 @@ export interface NavItemConfig {
   readonly to: string;
   readonly label: string;
   readonly shortLabel: string;
-  readonly icon: 'search' | 'folder' | 'triage' | 'ops';
+  readonly icon: 'search' | 'ops';
 }
 
 export const NAV_ITEMS: readonly NavItemConfig[] = [
   { to: '/', label: '影片檢索', shortLabel: '檢索', icon: 'search' },
-  { to: '/lookup', label: '舊路徑反查', shortLabel: '路徑反查', icon: 'folder' },
-  { to: '/triage', label: '待識別轉正', shortLabel: '轉正', icon: 'triage' },
-  { to: '/ops', label: '系統維運', shortLabel: '系統', icon: 'ops' },
+  { to: '/ops', label: '系統維運', shortLabel: '系統維運', icon: 'ops' },
 ];
 
 export const PATH_MODE_OPTIONS: readonly {
@@ -41,6 +39,7 @@ export const STOCK_FILTER_OPTIONS: readonly {
   readonly label: string;
 }[] = [
   { id: 'all', label: '全部作品' },
+  { id: 'review', label: '審查' },
   { id: 'in_stock', label: 'NAS 在庫' },
   { id: 'magnet_only', label: '僅磁力' },
   { id: 'both', label: '在庫＋磁力' },

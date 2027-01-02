@@ -72,10 +72,11 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // 支援外部連結帶入 ?actor=xxx 快速篩選演員
+  // 支援外部連結帶入 ?actor=xxx 快速篩選演員（切換為全部作品避免受限於預設審查條件）
   useEffect(() => {
     const actorParam = searchParams.get('actor');
     if (actorParam && actorParam !== query.actor) {
+      onUpdateFilter('stock', 'all');
       onUpdateFilter('actor', actorParam);
       searchParams.delete('actor');
       setSearchParams(searchParams, { replace: true });
@@ -104,7 +105,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   };
 
   const handleJumpToLookup = (fragment: string) => {
-    navigate(`/lookup?q=${encodeURIComponent(fragment.trim())}`);
+    navigate(`/ops?tab=lookup&q=${encodeURIComponent(fragment.trim())}`);
   };
 
   const availableRoots = overview?.storage_roots || [];

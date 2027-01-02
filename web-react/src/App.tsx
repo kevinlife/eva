@@ -15,9 +15,7 @@ import { useVideoDetail } from './hooks/useVideoDetail';
 import { useVideoSearch } from './hooks/useVideoSearch';
 import { useViewportProfile } from './hooks/useViewportProfile';
 import CatalogPage from './pages/CatalogPage';
-import LocationLookupPage from './pages/LocationLookupPage';
 import SystemOpsPage from './pages/SystemOpsPage';
-import TriagePage from './pages/TriagePage';
 import type { OverviewStatsResponse, VideoPatchPayload } from './types/eva';
 
 export interface AppShellProps {
@@ -118,7 +116,6 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
         readonlyMode={readonlyMode}
         onToggleColorMode={theme.toggleColorMode}
         onChangePathMode={theme.setPathMode}
-        onOpenScanModal={() => setScanModalOpen(true)}
       />
 
       {/* 電腦桌面居中寬幅容器 / 平板摺疊屏全寬適配 / 手機預留底部導覽塢空間 */}
@@ -156,10 +153,11 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
           <Route
             path="/lookup"
             element={
-              <LocationLookupPage
-                pathMode={theme.pathMode}
-                onOpenVideo={detailState.openVideo}
-                onCopyText={copyText}
+              <Navigate
+                to={`/ops?tab=lookup${
+                  location.search ? `&${location.search.replace(/^\?/, '')}` : ''
+                }`}
+                replace
               />
             }
           />
@@ -169,12 +167,7 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
               readonlyMode ? (
                 <Navigate to="/" replace />
               ) : (
-                <TriagePage
-                  refreshVersion={triageVersion}
-                  onOpenVideo={detailState.openVideo}
-                  onOpenPromote={setPromoteVideoId}
-                  onNotify={pushToast}
-                />
+                <Navigate to="/ops?tab=triage" replace />
               )
             }
           />
@@ -183,9 +176,15 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
             element={
               <SystemOpsPage
                 overview={overview}
+                pathMode={theme.pathMode}
+                scanRunning={Boolean(scanner.status?.running)}
+                triageVersion={triageVersion}
                 readonlyMode={readonlyMode}
                 onRefreshOverview={loadOverview}
                 onOpenScanModal={() => setScanModalOpen(true)}
+                onOpenVideo={detailState.openVideo}
+                onOpenPromote={setPromoteVideoId}
+                onCopyText={copyText}
                 onNotify={pushToast}
               />
             }

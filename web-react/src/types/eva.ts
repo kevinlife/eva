@@ -2,7 +2,7 @@ export type ColorMode = 'light' | 'dark';
 export type PathMode = 'linux' | 'smb_unc' | 'macos_smb';
 export type LayoutMode = 'auto' | 'grid' | 'list';
 export type ViewportProfile = 'mobile' | 'foldable' | 'desktop';
-export type StockFilter = 'all' | 'in_stock' | 'magnet_only' | 'both' | 'none';
+export type StockFilter = 'all' | 'review' | 'in_stock' | 'magnet_only' | 'both' | 'none';
 export type SortOption =
   | 'release_desc'
   | 'release_asc'
