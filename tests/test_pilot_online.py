@@ -85,7 +85,105 @@ class _FakePilotSource:
             ] if fetch_magnets else [],
         )
 
+    def _call(self, path: str, method: str = "GET", payload: dict | None = None, timeout: int = 30) -> dict:
+        if "period=daily" in path and "board=javdb" in path:
+            return {
+                "items": [
+                    {
+                        "code": "NEW-D1",
+                        "title": "日榜第一",
+                        "subtitle": "演員A",
+                        "release_date": "2027-01-05",
+                        "rating": 4.6,
+                        "votes": 100,
+                        "cover": "https://c0.jdbstatic.com/thumbs/11/NEW-D1.jpg",
+                        "detail_url": "https://javdb.com/v/11",
+                    },
+                    {
+                        "code": "STK-001",
+                        "title": "在庫重複作品",
+                        "release_date": "2027-01-02",
+                        "votes": 50,
+                    },
+                ]
+            }
+        if "board=fanza" in path:
+            return {
+                "items": [
+                    {
+                        "code": "NEW-D1",
+                        "title": "跨榜重複",
+                        "release_date": "2027-01-05",
+                        "votes": 90,
+                    },
+                    {
+                        "code": "FAN-001",
+                        "title": "FANZA 榜單作品",
+                        "subtitle": "演員B、演員C",
+                        "release_date": "2027-01-04",
+                        "rating": 4.8,
+                        "votes": 200,
+                        "cover": "https://awsimgsrc.dmm.co.jp/pics_dig/digital/video/fan001/fan001pl.jpg",
+                        "detail_url": "https://video.dmm.co.jp/av/content/?id=fan001",
+                    },
+                ]
+            }
+        return {
+            "items": [
+                {
+                    "code": "HOT-W1",
+                    "title": "週榜第一",
+                    "subtitle": "演員D",
+                    "release_date": "2026-12-25",
+                    "rating": 4.9,
+                    "votes": 500,
+                    "cover": "https://c0.jdbstatic.com/thumbs/22/HOT-W1.jpg",
+                }
+            ]
+        }
+
     def _run_search(self, query: str, **kwargs) -> dict:
+        if kwargs.get("search_kind") == "code":
+            c = query.upper()
+            return {
+                "results": [
+                    {
+                        "code": c,
+                        "canonical_code": c,
+                        "title": f"綜合標題 {c}",
+                        "release_date": "2026-12-04",
+                        "actors": ["白石るな"],
+                        "sources": [
+                            {
+                                "source_id": "javbus",
+                                "title": f"JavBus 標題 {c}",
+                                "release_date": "2026-12-04",
+                                "detail_url": f"https://www.javbus.com/{c}",
+                                "images": [{"url": f"https://www.javbus.com/pics/cover/{c}.jpg"}],
+                                "details": {
+                                    "makers": [{"label": "IDEA POCKET"}],
+                                    "directors": [{"label": "三島六三郎"}],
+                                    "series": [{"label": "測試系列"}],
+                                    "actors": [{"label": "白石るな"}],
+                                },
+                            },
+                            {
+                                "source_id": "javdb",
+                                "title": f"JavDB 標題 {c}",
+                                "release_date": "2026-12-09",
+                                "detail_url": f"https://javdb.com/v/{c}",
+                                "images": [{"url": f"https://c0.jdbstatic.com/thumbs/ab/{c}.jpg"}],
+                                "details": {
+                                    "rating": {"value": 4.42, "votes": 180},
+                                },
+                            },
+                        ],
+                    }
+                ],
+                "errors": {},
+                "can_continue": False,
+                "continuation_token": None,
+            }
         return {
             "results": [
                 {
@@ -319,9 +417,38 @@ class TestPilotOnline(unittest.TestCase):
             self.assertEqual(self._req("POST", "/api/pilot/import", {"items": []}, base=ro_base)[0], 403)
             self.assertEqual(self._req("GET", "/api/pilot/import/imp_123", base=ro_base)[0], 403)
             self.assertEqual(self._req("GET", "/api/pilot/cover-proxy?url=https://example.com/a.jpg", base=ro_base)[0], 403)
+            self.assertEqual(self._req("POST", "/api/pilot/metadata-lookup", {"code": "IDPC-021"}, base=ro_base)[0], 403)
         finally:
             ro_srv.shutdown()
             ro_srv.server_close()
+
+    def test_metadata_lookup_plan_a_and_rankings_modes(self) -> None:
+        svc = self.server.service
+        meta_res = svc.pilot_metadata_lookup(code="IDPC-021", source_factory=_FakePilotSource)
+        self.assertEqual(meta_res["total"], 3)
+        labels = [c["source_label"] for c in meta_res["candidates"]]
+        self.assertEqual(labels, ["綜合最佳", "JavBus", "JavDB"])
+        merged = meta_res["candidates"][0]
+        self.assertEqual(merged["maker"], "IDEA POCKET")
+        self.assertEqual(merged["director"], "三島六三郎")
+        self.assertEqual(merged["series"], "測試系列")
+        self.assertEqual(merged["actors"], ["白石るな"])
+        self.assertAlmostEqual(merged["rating"], 4.42)
+        self.assertTrue(meta_res["candidates"][2]["cover_url"].startswith("https://c0.jdbstatic.com/covers/"))
+
+        new_res = svc.pilot_search(mode="topnew", query="", limit=10, source_factory=_FakePilotSource)
+        new_codes = [it["canonical_code"] for it in new_res["items"]]
+        self.assertEqual(new_codes, ["NEW-D1", "STK-001", "FAN-001"])
+        by_new = {it["canonical_code"]: it for it in new_res["items"]}
+        self.assertEqual(by_new["NEW-D1"]["db_status"], "new")
+        self.assertTrue(by_new["NEW-D1"]["cover_url"].startswith("https://c0.jdbstatic.com/covers/"))
+        self.assertEqual(by_new["STK-001"]["db_status"], "in_stock")
+        self.assertEqual(by_new["FAN-001"]["actors"], ["演員B", "演員C"])
+        self.assertFalse(by_new["FAN-001"]["magnets_loaded"])
+
+        hot_res = svc.pilot_search(mode="tophot", query="", limit=10, source_factory=_FakePilotSource)
+        hot_codes = [it["canonical_code"] for it in hot_res["items"]]
+        self.assertEqual(hot_codes, ["HOT-W1", "NEW-D1", "FAN-001"])
 
 
 if __name__ == "__main__":

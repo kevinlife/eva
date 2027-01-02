@@ -652,6 +652,57 @@ class TestWebAPI(unittest.TestCase):
         self.assertFalse(mounted_by_code["CSD_VOL02"])
         self.assertFalse(mounted_by_code["PSE_CACHEDEV3"])
 
+    def test_all_sort_directions_with_nulls_last(self) -> None:
+        conn = connect_db(self.db_path)
+        with EvaWriter(conn=conn, auto_fts=False) as w:
+            v_low, _ = w.find_or_create_coded_video("AAA-001", title="低分小檔舊片")
+            conn.execute(
+                "UPDATE videos SET release_date='2024-01-01', updated_at='2026-01-01 00:00:00' WHERE video_id=?",
+                (v_low,),
+            )
+            w.upsert_video_source(v_low, "javdb", rating=2.5)
+            w.upsert_magnets(
+                v_low,
+                "javdb",
+                [{
+                    "info_hash": "d" * 40,
+                    "magnet_uri": "magnet:?xt=urn:btih:" + "d" * 40,
+                    "size_bytes": 500_000_000,
+                }],
+            )
+            # v_null：無評分、無容量、無發行日（self.vid_unid 亦無番號）
+            conn.execute(
+                "UPDATE videos SET release_date=NULL, updated_at='2026-06-01 00:00:00' WHERE video_id=?",
+                (self.vid_unid,),
+            )
+            conn.execute(
+                "UPDATE videos SET updated_at='2027-01-02 00:00:00' WHERE video_id=?",
+                (self.vid1,),
+            )
+        conn.commit()
+        conn.close()
+
+        def codes_for(sort_key: str) -> list[str | None]:
+            st, res = self._req_json("GET", f"/api/search?sort={sort_key}&page_size=20")
+            self.assertEqual(st, 200)
+            return [it["canonical_code"] for it in res["items"]]
+
+        # 無番號永遠置底
+        self.assertEqual(codes_for("code_asc"), ["AAA-001", "SNOS-535", None])
+        self.assertEqual(codes_for("code_desc"), ["SNOS-535", "AAA-001", None])
+        # 無評分永遠置底
+        self.assertEqual(codes_for("rating_desc"), ["SNOS-535", "AAA-001", None])
+        self.assertEqual(codes_for("rating_asc"), ["AAA-001", "SNOS-535", None])
+        # 無發行日永遠置底
+        self.assertEqual(codes_for("release_desc"), ["SNOS-535", "AAA-001", None])
+        self.assertEqual(codes_for("release_asc"), ["AAA-001", "SNOS-535", None])
+        # 容量升／降冪：小檔 < 大檔，0B（AAA-001 是 500MB、SNOS-535 是 5GB、vid_unid 是 1.2MB）
+        self.assertEqual(codes_for("size_desc"), ["SNOS-535", "AAA-001", None])
+        self.assertEqual(codes_for("size_asc"), [None, "AAA-001", "SNOS-535"])
+        # 更新時間升／降冪
+        self.assertEqual(codes_for("updated_desc"), ["SNOS-535", None, "AAA-001"])
+        self.assertEqual(codes_for("updated_asc"), ["AAA-001", None, "SNOS-535"])
+
 
 if __name__ == "__main__":
     unittest.main()

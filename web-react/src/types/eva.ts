@@ -3,13 +3,19 @@ export type PathMode = 'linux' | 'smb_unc' | 'macos_smb';
 export type LayoutMode = 'auto' | 'grid' | 'list';
 export type ViewportProfile = 'mobile' | 'foldable' | 'desktop';
 export type StockFilter = 'all' | 'review' | 'in_stock' | 'magnet_only' | 'both' | 'none';
+export type SortField = 'release' | 'rating' | 'size' | 'updated' | 'code';
+export type SortDirection = 'asc' | 'desc';
 export type SortOption =
   | 'release_desc'
   | 'release_asc'
   | 'updated_desc'
+  | 'updated_asc'
   | 'code_asc'
+  | 'code_desc'
   | 'size_desc'
-  | 'rating_desc';
+  | 'size_asc'
+  | 'rating_desc'
+  | 'rating_asc';
 export type TriageStatus = 'unidentified' | 'uncoded' | 'code_only';
 
 export interface RenderedPaths {
@@ -455,8 +461,32 @@ export interface TransferJobsListResponse {
   readonly active_count: number;
 }
 
-export type PilotSearchMode = 'code' | 'actor';
+export type PilotSearchMode = 'code' | 'actor' | 'topnew' | 'tophot';
 export type PilotDbStatus = 'new' | 'in_db' | 'in_stock';
+
+export interface PilotMetadataCandidate {
+  readonly candidate_id: string;
+  readonly source_key: string;
+  readonly source_label: string;
+  readonly canonical_code: string;
+  readonly title: string;
+  readonly release_date: string;
+  readonly maker: string;
+  readonly director: string;
+  readonly series: string;
+  readonly actors: readonly string[];
+  readonly rating: number | null;
+  readonly votes: number | null;
+  readonly cover_url: string | null;
+  readonly source_url: string | null;
+}
+
+export interface PilotMetadataLookupResponse {
+  readonly query_code: string;
+  readonly elapsed_ms: number;
+  readonly total: number;
+  readonly candidates: readonly PilotMetadataCandidate[];
+}
 
 export interface PilotSearchItem {
   readonly canonical_code: string;

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowDownWideNarrow,
   ArrowRight,
+  ArrowUpNarrowWide,
   Calendar,
   Columns2,
   FolderSearch,
@@ -14,13 +16,15 @@ import {
 } from 'lucide-react';
 import {
   SEARCH_PLACEHOLDERS,
-  SORT_OPTIONS,
+  SORT_FIELD_OPTIONS,
   STOCK_FILTER_OPTIONS,
   looksLikePath,
 } from '../data/mockData';
 import type {
   LayoutMode,
   SearchQueryParams,
+  SortDirection,
+  SortField,
   SortOption,
   StockFilter,
 } from '../types/eva';
@@ -245,18 +249,56 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
         {/* 右側排序、進階篩選、版型切換 */}
         <div className="flex flex-wrap items-center justify-between gap-2 lg:shrink-0">
           <div className="flex items-center gap-1.5">
-            <select
-              aria-label="排序方式"
-              value={query.sort}
-              onChange={(e) => onUpdateFilter('sort', e.target.value as SortOption)}
-              className="rounded-theme-pill border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-ink shadow-theme-btn focus:border-accent focus:outline-none dark:border-hairline dark:bg-surface dark:text-ink"
-            >
-              {SORT_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+            {(() => {
+              const parts = query.sort.split('_');
+              const sortField = (parts[0] || 'release') as SortField;
+              const sortDir: SortDirection = parts[1] === 'asc' ? 'asc' : 'desc';
+              const activeMeta =
+                SORT_FIELD_OPTIONS.find((o) => o.id === sortField) || SORT_FIELD_OPTIONS[0];
+              const toggleDir: SortDirection = sortDir === 'desc' ? 'asc' : 'desc';
+              const dirTitle =
+                sortDir === 'desc'
+                  ? `目前：降冪（${activeMeta.descHint}），點擊切換為升冪（${activeMeta.ascHint}）`
+                  : `目前：升冪（${activeMeta.ascHint}），點擊切換為降冪（${activeMeta.descHint}）`;
+              return (
+                <>
+                  <select
+                    aria-label="排序欄位"
+                    value={activeMeta.id}
+                    onChange={(e) => {
+                      const nextField = e.target.value as SortField;
+                      const meta =
+                        SORT_FIELD_OPTIONS.find((o) => o.id === nextField) ||
+                        SORT_FIELD_OPTIONS[0];
+                      onUpdateFilter('sort', `${meta.id}_${meta.defaultDir}` as SortOption);
+                    }}
+                    className="rounded-theme-pill border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-ink shadow-theme-btn focus:border-accent focus:outline-none dark:border-hairline dark:bg-surface dark:text-ink"
+                  >
+                    {SORT_FIELD_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateFilter('sort', `${activeMeta.id}_${toggleDir}` as SortOption)
+                    }
+                    title={dirTitle}
+                    aria-label={dirTitle}
+                    className="tactile-press flex h-8 w-8 items-center justify-center rounded-theme-pill border border-hairline bg-surface text-ink shadow-theme-btn hover:border-accent/60 hover:text-accent dark:border-hairline dark:bg-surface dark:text-ink dark:hover:text-accent"
+                  >
+                    {sortDir === 'desc' ? (
+                      <ArrowDownWideNarrow className="h-3.5 w-3.5" />
+                    ) : (
+                      <ArrowUpNarrowWide className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </>
+              );
+            })()}
 
             <button
               type="button"

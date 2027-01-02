@@ -116,11 +116,13 @@ export const OnlineSearchPanel: React.FC<OnlineSearchPanelProps> = ({
     return () => window.clearInterval(timer);
   }, [importTask, onImportCompleted, onNotify]);
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = queryText.trim();
-    if (!q) {
-      setSearchError(mode === 'code' ? '請輸入至少一個番號' : '請輸入要查詢的演員名稱');
+  const isRankingMode = mode === 'topnew' || mode === 'tophot';
+
+  const runSearch = async (targetMode: PilotSearchMode, rawQuery = queryText) => {
+    const isRank = targetMode === 'topnew' || targetMode === 'tophot';
+    const q = rawQuery.trim();
+    if (!isRank && !q) {
+      setSearchError(targetMode === 'code' ? '請輸入至少一個番號' : '請輸入要查詢的演員名稱');
       return;
     }
     setSearching(true);
@@ -130,9 +132,9 @@ export const OnlineSearchPanel: React.FC<OnlineSearchPanelProps> = ({
     setImportTask(null);
     try {
       const res = await searchPilotOnline({
-        mode,
-        query: q,
-        limit: mode === 'actor' ? actorLimit : undefined,
+        mode: targetMode,
+        query: isRank ? '' : q,
+        limit: isRank ? 10 : targetMode === 'actor' ? actorLimit : undefined,
       });
       setItems(res.items);
       setWarnings(res.errors);
@@ -148,6 +150,19 @@ export const OnlineSearchPanel: React.FC<OnlineSearchPanelProps> = ({
       setSelectedCodes([]);
     } finally {
       setSearching(false);
+    }
+  };
+
+  const handleSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runSearch(mode);
+  };
+
+  const handleSelectMode = (nextMode: PilotSearchMode) => {
+    setMode(nextMode);
+    setSearchError(null);
+    if (nextMode === 'topnew' || nextMode === 'tophot') {
+      void runSearch(nextMode, '');
     }
   };
 
@@ -205,57 +220,58 @@ export const OnlineSearchPanel: React.FC<OnlineSearchPanelProps> = ({
               <span>JAV-Pilot 線上查詢與匯入</span>
             </h2>
             <p className="mt-0.5 text-xs text-ink-muted dark:text-ink-muted">
-              番號模式即時回傳完整 Metadata 與磁力（FC2 自動切源）；演員模式先列清單供勾選，寫入資料庫時才補抓磁力。
+              番號模式即時回傳完整 Metadata 與磁力（FC2 自動切源）；演員與 Top 榜單先列清單供勾選，寫入資料庫時才補抓磁力。
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-theme-pill border border-hairline bg-subtle/60 p-1 text-xs dark:border-hairline dark:bg-subtle/60">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('code');
-                setSearchError(null);
-              }}
-              className={`tactile-press rounded-theme-pill px-3 py-1 font-semibold transition-colors ${
-                mode === 'code'
-                  ? 'bg-accent text-white dark:bg-accent dark:text-canvas'
-                  : 'text-ink-muted hover:text-ink dark:text-ink-muted'
-              }`}
-            >
-              番號查詢
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('actor');
-                setSearchError(null);
-              }}
-              className={`tactile-press rounded-theme-pill px-3 py-1 font-semibold transition-colors ${
-                mode === 'actor'
-                  ? 'bg-accent text-white dark:bg-accent dark:text-canvas'
-                  : 'text-ink-muted hover:text-ink dark:text-ink-muted'
-              }`}
-            >
-              演員查詢
-            </button>
+          <div className="flex flex-wrap items-center gap-1.5 rounded-theme-card border border-hairline bg-subtle/60 p-1 text-xs sm:rounded-theme-pill dark:border-hairline dark:bg-subtle/60">
+            {(
+              [
+                ['code', '番號查詢'],
+                ['actor', '演員查詢'],
+                ['topnew', 'Top New 10'],
+                ['tophot', 'Top Hot 10'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => handleSelectMode(id)}
+                className={`tactile-press whitespace-nowrap rounded-theme-pill px-3 py-1 font-semibold transition-colors ${
+                  mode === id
+                    ? 'bg-accent text-white dark:bg-accent dark:text-canvas'
+                    : 'text-ink-muted hover:text-ink dark:text-ink-muted'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
 
         <form onSubmit={handleSearch} className="mt-4 flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[220px] flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted dark:text-ink-muted" />
-            <input
-              type="text"
-              value={queryText}
-              onChange={(e) => setQueryText(e.target.value)}
-              placeholder={
-                mode === 'code'
-                  ? '輸入番號（多筆請用空白或逗號分隔，例：SNOS-535, FC2-PPV-4692253）'
-                  : '輸入演員名稱（例：河北彩花、三上悠亞）'
-              }
-              className="w-full rounded-theme-pill border border-hairline bg-subtle/50 py-2 pl-10 pr-4 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none dark:border-hairline dark:bg-subtle/50 dark:text-ink"
-            />
-          </div>
+          {isRankingMode ? (
+            <div className="flex min-w-[220px] flex-1 items-center rounded-theme-pill border border-hairline bg-subtle/40 px-4 py-2 text-xs text-ink-muted dark:border-hairline dark:bg-subtle/40 dark:text-ink-muted">
+              {mode === 'topnew'
+                ? '目前榜單：JAVDB 有碼日榜 ＋ FANZA AV 日榜（各取前 10 筆並自動去重）'
+                : '目前榜單：JAVDB 有碼週榜 ＋ FANZA AV 實時榜（各取前 10 筆並自動去重）'}
+            </div>
+          ) : (
+            <div className="relative min-w-[220px] flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted dark:text-ink-muted" />
+              <input
+                type="text"
+                value={queryText}
+                onChange={(e) => setQueryText(e.target.value)}
+                placeholder={
+                  mode === 'code'
+                    ? '輸入番號（多筆請用空白或逗號分隔，例：SNOS-535, FC2-PPV-4692253）'
+                    : '輸入演員名稱（例：河北彩花、三上悠亞）'
+                }
+                className="w-full rounded-theme-pill border border-hairline bg-subtle/50 py-2 pl-10 pr-4 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none dark:border-hairline dark:bg-subtle/50 dark:text-ink"
+              />
+            </div>
+          )}
 
           {mode === 'actor' && (
             <select
@@ -278,7 +294,7 @@ export const OnlineSearchPanel: React.FC<OnlineSearchPanelProps> = ({
             className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill bg-accent px-5 py-2 text-xs font-semibold text-white shadow-theme-btn disabled:opacity-60 dark:bg-accent dark:text-canvas"
           >
             {searching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
-            <span>{searching ? '查詢中…' : '立即查詢'}</span>
+            <span>{searching ? '查詢中…' : isRankingMode ? '重新拉取' : '立即查詢'}</span>
           </button>
         </form>
 

@@ -6,6 +6,7 @@ import type {
   LocationLookupResponse,
   OverviewStatsResponse,
   PilotImportTaskResponse,
+  PilotMetadataLookupResponse,
   PilotSearchItem,
   PilotSearchMode,
   PilotSearchResponse,
@@ -236,12 +237,19 @@ export function buildPilotCoverProxyUrl(url: string): string {
 
 export function searchPilotOnline(payload: {
   readonly mode: PilotSearchMode;
-  readonly query: string;
+  readonly query?: string;
   readonly limit?: number;
 }): Promise<PilotSearchResponse> {
   return requestJson<PilotSearchResponse>('/api/pilot/search', {
     method: 'POST',
     body: JSON.stringify(payload),
+  });
+}
+
+export function lookupPilotMetadata(code: string): Promise<PilotMetadataLookupResponse> {
+  return requestJson<PilotMetadataLookupResponse>('/api/pilot/metadata-lookup', {
+    method: 'POST',
+    body: JSON.stringify({ code: code.trim() }),
   });
 }
 

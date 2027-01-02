@@ -407,7 +407,15 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                 res = srv.service.pilot_search(
                     mode=str(payload.get("mode") or "code"),
                     query=str(payload.get("query") or ""),
-                    limit=int(payload.get("limit") or 30),
+                    limit=int(payload.get("limit") or 10 if str(payload.get("mode") or "").lower() in ("topnew", "tophot") else payload.get("limit") or 30),
+                )
+                self._send_json(HTTPStatus.OK, res)
+                return
+
+            if path == "/api/pilot/metadata-lookup":
+                payload = self._read_json_body()
+                res = srv.service.pilot_metadata_lookup(
+                    code=str(payload.get("code") or ""),
                 )
                 self._send_json(HTTPStatus.OK, res)
                 return

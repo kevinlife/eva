@@ -28,10 +28,12 @@ import type {
   DownloadTool,
   MagnetItem,
   PathMode,
+  PilotMetadataCandidate,
   VideoDetailResponse,
   VideoPatchPayload,
 } from '../types/eva';
 import CoverImage from './CoverImage';
+import MetadataLookupModal from './MetadataLookupModal';
 import VideoBadges from './VideoBadges';
 
 function truncateMagnetName(name: string, maxLen = 64): string {
@@ -75,6 +77,7 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
   onNotify,
 }) => {
   const [editing, setEditing] = useState(false);
+  const [metaLookupOpen, setMetaLookupOpen] = useState(false);
   const [activeCoverIdx, setActiveCoverIdx] = useState(0);
   const [pendingDownload, setPendingDownload] = useState<{
     readonly tool: DownloadTool;
@@ -92,6 +95,7 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
 
   useEffect(() => {
     setEditing(false);
+    setMetaLookupOpen(false);
     setActiveCoverIdx(0);
     setPendingDownload(null);
     setDownloading(false);
@@ -206,6 +210,42 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
 
   const handleSetPrimaryCover = async (fileId: number) => {
     await onSaveMetadata({ primary_cover_file_id: fileId });
+  };
+
+  const handleApplyMetadataCandidate = (cand: PilotMetadataCandidate) => {
+    const filled: string[] = [];
+    if (cand.title.trim()) {
+      setTitleDraft(cand.title.trim());
+      filled.push('標題');
+    }
+    if (cand.release_date.trim()) {
+      setReleaseDraft(cand.release_date.trim());
+      filled.push('發行日期');
+    }
+    if (cand.maker.trim()) {
+      setMakerDraft(cand.maker.trim());
+      filled.push('片商');
+    }
+    if (cand.director.trim()) {
+      setDirectorDraft(cand.director.trim());
+      filled.push('導演');
+    }
+    if (cand.series.trim()) {
+      setSeriesDraft(cand.series.trim());
+      filled.push('系列');
+    }
+    if (cand.actors.length > 0) {
+      setActorsDraft(cand.actors.join('、'));
+      filled.push('演員');
+    }
+    if (filled.length > 0) {
+      onNotify?.(
+        `已帶入「${cand.source_label}」欄位（${filled.join('、')}），請確認後點擊「儲存變更」`,
+        'info'
+      );
+    } else {
+      onNotify?.('所選候選項目無非空欄位可帶入', 'info');
+    }
   };
 
   return (
@@ -373,8 +413,20 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
             onSubmit={handleSubmitEdit}
             className="space-y-3 rounded-theme-card border border-accent/40 bg-subtle/60 p-4 dark:border-accent/40 dark:bg-subtle/60"
           >
-            <div className="text-xs font-semibold text-accent dark:text-accent">
-              編輯作品元數據（儲存後自動同步 FTS5 搜尋索引）
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-accent dark:text-accent">
+                編輯作品元數據（儲存後自動同步 FTS5 搜尋索引）
+              </div>
+              {!readonlyMode && (
+                <button
+                  type="button"
+                  onClick={() => setMetaLookupOpen(true)}
+                  className="tactile-press inline-flex items-center gap-1 rounded-theme-pill border border-accent/45 bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent shadow-theme-btn hover:bg-accent hover:text-white dark:border-accent/45 dark:bg-accent-soft dark:text-accent dark:hover:text-canvas"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span>資料補齊</span>
+                </button>
+              )}
             </div>
             <label className="block space-y-1 text-xs">
               <span className="text-ink-muted dark:text-ink-muted">作品標題</span>
@@ -951,6 +1003,15 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {!readonlyMode && (
+        <MetadataLookupModal
+          open={metaLookupOpen}
+          initialCode={video.canonical_code || ''}
+          onClose={() => setMetaLookupOpen(false)}
+          onApply={handleApplyMetadataCandidate}
+        />
       )}
     </div>
   );

@@ -1,5 +1,7 @@
 import type {
   PathMode,
+  SortDirection,
+  SortField,
   SortOption,
   StockFilter,
   TriageStatus,
@@ -46,6 +48,20 @@ export const STOCK_FILTER_OPTIONS: readonly {
   { id: 'none', label: '無庫存紀錄' },
 ];
 
+export const SORT_FIELD_OPTIONS: readonly {
+  readonly id: SortField;
+  readonly label: string;
+  readonly defaultDir: SortDirection;
+  readonly descHint: string;
+  readonly ascHint: string;
+}[] = [
+  { id: 'release', label: '發行日期', defaultDir: 'desc', descHint: '新到舊', ascHint: '舊到新' },
+  { id: 'rating', label: '評分', defaultDir: 'desc', descHint: '高到低', ascHint: '低到高' },
+  { id: 'size', label: '檔案容量', defaultDir: 'desc', descHint: '大到小', ascHint: '小到大' },
+  { id: 'updated', label: '更新時間', defaultDir: 'desc', descHint: '新到舊', ascHint: '舊到新' },
+  { id: 'code', label: '番號', defaultDir: 'asc', descHint: 'Z 到 A', ascHint: 'A 到 Z' },
+];
+
 export const SORT_OPTIONS: readonly {
   readonly id: SortOption;
   readonly label: string;
@@ -53,9 +69,13 @@ export const SORT_OPTIONS: readonly {
   { id: 'release_desc', label: '發行日期（新到舊）' },
   { id: 'release_asc', label: '發行日期（舊到新）' },
   { id: 'rating_desc', label: '評分最高優先' },
+  { id: 'rating_asc', label: '評分最低優先' },
   { id: 'size_desc', label: '檔案容量最大' },
+  { id: 'size_asc', label: '檔案容量最小' },
   { id: 'updated_desc', label: '最近更新優先' },
-  { id: 'code_asc', label: '番號字典序' },
+  { id: 'updated_asc', label: '最早更新優先' },
+  { id: 'code_asc', label: '番號字典序（A-Z）' },
+  { id: 'code_desc', label: '番號字典序（Z-A）' },
 ];
 
 export const TRIAGE_TABS: readonly {

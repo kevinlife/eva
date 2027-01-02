@@ -31,9 +31,11 @@ from eva.core.file_ops import compute_quick_hash
 from eva.core.logger import EvaLogger
 from eva.core.normalizer import (
     choose_non_duplicate_relpath,
+    clean_actors,
     compact_alias_key,
     compute_coded_target_dir,
     normalize_code,
+    split_actors_str,
 )
 from eva.core.settings import EvaSettings
 from eva.services.thumbs import (
@@ -160,15 +162,16 @@ def search_pilot_online(
     limit: int = 30,
     source_factory: Callable[[EvaSettings], Any] | None = None,
 ) -> dict[str, Any]:
-    """即時透過 JAV-Pilot 查詢番號（含磁力）或演員作品清單（快速預覽），並比對 mv.db。"""
+    """即時透過 JAV-Pilot 查詢番號（含磁力）、演員作品清單或 Top New / Top Hot 榜單（快速預覽），並比對 mv.db。"""
     t0 = time.perf_counter()
     clean_mode = str(mode or "code").strip().lower()
-    if clean_mode not in ("code", "actor"):
-        raise ValueError(f"不支援的線上查詢模式：{mode}（僅支援 code / actor）")
+    if clean_mode not in ("code", "actor", "topnew", "tophot"):
+        raise ValueError(f"不支援的線上查詢模式：{mode}（僅支援 code / actor / topnew / tophot）")
     clean_query = str(query or "").strip()
-    if not clean_query:
+    if clean_mode in ("code", "actor") and not clean_query:
         raise ValueError("請輸入要查詢的番號或演員名稱")
-    limit = max(1, min(int(limit or 30), 100))
+    default_lim = 10 if clean_mode in ("topnew", "tophot") else 30
+    limit = max(1, min(int(limit or default_lim), 100))
 
     factory = source_factory or (lambda cfg: JavPilotSource(cfg))
     items: list[dict[str, Any]] = []
@@ -220,6 +223,80 @@ def search_pilot_online(
                         "magnets": [pm.to_dict() for pm in mags],
                     }
                 )
+        elif clean_mode in ("topnew", "tophot"):
+            if clean_mode == "topnew":
+                boards = [
+                    ("javdb", "board=javdb&period=daily&category=censored", f"(TopNew {limit}, 有碼日榜)"),
+                    ("FANZA", "board=fanza&period=daily&category=AV", f"(TopNew {limit}, AV日榜)"),
+                ]
+            else:
+                boards = [
+                    ("javdb", "board=javdb&period=weekly&category=censored", f"(Top {limit}, 有碼週榜)"),
+                    ("FANZA", "board=fanza&period=realtime&category=AV", f"(Top {limit}, AV實時榜)"),
+                ]
+            seen_canon: set[str] = set()
+            for source_name, qs, note in boards:
+                try:
+                    rank = src._call(f"/api/rankings?{qs}")
+                except Exception as exc:
+                    errors.append(f"{source_name} 榜單失敗：{type(exc).__name__}: {exc}")
+                    continue
+                raw_items = list(rank.get("items") or [])
+                if clean_mode == "topnew":
+                    dedup: dict[str, dict[str, Any]] = {}
+                    for it in raw_items:
+                        ck = str(it.get("code") or "").strip().upper()
+                        if ck and ck not in dedup:
+                            dedup[ck] = it
+                    board_items = sorted(
+                        dedup.values(),
+                        key=lambda x: (str(x.get("release_date") or ""), int(x.get("votes") or 0)),
+                        reverse=True,
+                    )[:limit]
+                else:
+                    board_items = raw_items[:limit]
+
+                for it in board_items:
+                    raw_code = str(it.get("code") or "").strip()
+                    if not raw_code:
+                        continue
+                    canon = normalize_code(raw_code)
+                    if canon in seen_canon:
+                        continue
+                    seen_canon.add(canon)
+                    cov_raw = it.get("cover")
+                    cov_url = (
+                        upgrade_cover_url(str(cov_raw.get("url")))
+                        if isinstance(cov_raw, dict) and cov_raw.get("url")
+                        else (upgrade_cover_url(str(cov_raw)) if isinstance(cov_raw, str) and cov_raw.strip() else None)
+                    )
+                    actors = split_actors_str(str(it.get("subtitle") or ""))
+                    items.append(
+                        {
+                            "canonical_code": canon,
+                            "raw_code": raw_code,
+                            "title": str(it.get("title") or canon).strip(),
+                            "original_title": None,
+                            "release_date": str(it.get("release_date") or "").strip() or None,
+                            "actors": actors,
+                            "director": None,
+                            "maker": None,
+                            "series": None,
+                            "rating": float(it["rating"]) if it.get("rating") not in (None, "", "-") else None,
+                            "votes": int(it["votes"]) if it.get("votes") not in (None, "", "-") else None,
+                            "cover_url": cov_url,
+                            "source_url": str(it.get("detail_url") or "").strip() or None,
+                            "source": source_name,
+                            "query_note": note,
+                            "magnets_loaded": False,
+                            "magnet_count": 0,
+                            "has_ltx": False,
+                            "has_4k": False,
+                            "has_ch_sub": False,
+                            "has_uncensored": False,
+                            "magnets": [],
+                        }
+                    )
         else:
             # 演員快速探索：fetch_magnets=False 先呈現作品清單供勾選，寫入時才補抓磁力
             discovered: dict[str, dict[str, Any]] = {}
@@ -354,6 +431,8 @@ def fetch_cover_preview_bytes(settings: EvaSettings, url: str) -> tuple[bytes, s
         headers["Referer"] = "https://fc2db.net/"
     elif "contents.fc2.com" in safe_url:
         headers["Referer"] = "https://adult.contents.fc2.com/"
+    elif "dmm.co.jp" in safe_url:
+        headers["Referer"] = "https://www.dmm.co.jp/"
 
     client = HttpClient(
         proxy=settings.http_proxy or None,
@@ -375,6 +454,178 @@ def fetch_cover_preview_bytes(settings: EvaSettings, url: str) -> tuple[bytes, s
         guessed, _ = mimetypes.guess_type(urlparse(safe_url).path)
         ctype = guessed or "image/jpeg"
     return data, ctype
+
+
+_SOURCE_LABELS = {
+    "merged": "綜合最佳",
+    "javbus": "JavBus",
+    "javdb": "JavDB",
+    "fanza": "FANZA",
+    "fc2": "FC2",
+    "fc2db": "FC2DB",
+}
+
+
+def _extract_label_list(val: object) -> list[str]:
+    if not isinstance(val, list):
+        return []
+    out: list[str] = []
+    for entry in val:
+        if isinstance(entry, dict):
+            s = str(entry.get("label") or entry.get("name") or "").strip()
+        else:
+            s = str(entry or "").strip()
+        if s and s != "-" and s not in out:
+            out.append(s)
+    return out
+
+
+def lookup_pilot_metadata_candidates(
+    settings: EvaSettings,
+    *,
+    code: str,
+    source_factory: Callable[[EvaSettings], Any] | None = None,
+) -> dict[str, Any]:
+    """依番號向 JAV-Pilot 查詢 Metadata 候選清單（方案 A：綜合最佳＋各單一來源供單選）。"""
+    t0 = time.perf_counter()
+    raw_code = str(code or "").strip()
+    if not raw_code:
+        raise ValueError("請輸入要查詢補齊的番號")
+    canon_query = normalize_code(raw_code) or raw_code.upper()
+    target_sources = (
+        ["javdb", "fc2", "fc2db"]
+        if canon_query.upper().startswith("FC2")
+        else ["javbus", "javdb"]
+    )
+    factory = source_factory or (lambda cfg: JavPilotSource(cfg))
+
+    candidates: list[dict[str, Any]] = []
+    with factory(settings) as src:
+        sr = src._run_search(
+            canon_query,
+            sources=target_sources,
+            search_kind="code",
+            match="exact",
+            sort="relevance",
+            result_limit=5,
+            fetch_magnets=True,
+        )
+        res_list = list(sr.get("results") or [])
+        if not res_list:
+            sr = src._run_search(
+                canon_query,
+                sources=target_sources,
+                search_kind="code",
+                match="auto",
+                sort="relevance",
+                result_limit=5,
+                fetch_magnets=True,
+            )
+            res_list = list(sr.get("results") or [])
+
+    cid = 1
+    for rr in res_list:
+        if not isinstance(rr, dict):
+            continue
+        item_code = str(rr.get("canonical_code") or rr.get("code") or canon_query).strip()
+        canon_item = normalize_code(item_code) or item_code.upper()
+        top_actors = clean_actors(
+            [
+                str(a.get("name") if isinstance(a, dict) else a)
+                for a in (rr.get("actors") or rr.get("actresses") or [])
+                if a
+            ]
+        )
+        top_cover = None
+        if isinstance(rr.get("cover"), dict) and rr["cover"].get("url"):
+            top_cover = upgrade_cover_url(str(rr["cover"]["url"]))
+        elif isinstance(rr.get("cover"), str) and rr["cover"].strip():
+            top_cover = upgrade_cover_url(rr["cover"].strip())
+
+        sub_candidates: list[dict[str, Any]] = []
+        for ss in (rr.get("sources") or []):
+            if not isinstance(ss, dict):
+                continue
+            sid = str(ss.get("source_id") or ss.get("detail_provider") or "unknown").strip().lower()
+            det = ss.get("details") if isinstance(ss.get("details"), dict) else {}
+            s_title = str(ss.get("title") or det.get("title") or det.get("original_title") or "").strip() or None
+            s_rel = str(ss.get("release_date") or det.get("release_date") or "").strip() or None
+            makers = _extract_label_list(det.get("makers"))
+            directors = _extract_label_list(det.get("directors"))
+            series_list = _extract_label_list(det.get("series"))
+            actors = clean_actors(_extract_label_list(det.get("actors")))
+            r_obj = det.get("rating") if isinstance(det.get("rating"), dict) else {}
+            s_rating = float(r_obj["value"]) if r_obj.get("value") not in (None, "", "-") else None
+            s_votes = int(r_obj["votes"]) if r_obj.get("votes") not in (None, "", "-") else None
+            s_cover = None
+            for img in (ss.get("images") or []):
+                if isinstance(img, dict) and img.get("url"):
+                    s_cover = upgrade_cover_url(str(img["url"]))
+                    break
+            s_url = str(ss.get("detail_url") or "").strip() or None
+
+            if not any([s_title, s_rel, makers, directors, series_list, actors, s_cover]):
+                continue
+            sub_candidates.append(
+                {
+                    "source_key": sid,
+                    "source_label": _SOURCE_LABELS.get(sid, sid.upper()),
+                    "canonical_code": canon_item,
+                    "title": s_title or "",
+                    "release_date": s_rel or "",
+                    "maker": makers[0] if makers else "",
+                    "director": directors[0] if directors else "",
+                    "series": series_list[0] if series_list else "",
+                    "actors": actors,
+                    "rating": s_rating,
+                    "votes": s_votes,
+                    "cover_url": s_cover,
+                    "source_url": s_url,
+                }
+            )
+
+        merged_er = build_enrich_result("merged", item_code, [rr])
+        m = merged_er.metadata
+        merged_cand = {
+            "source_key": "merged",
+            "source_label": _SOURCE_LABELS["merged"],
+            "canonical_code": canon_item,
+            "title": m.title or "",
+            "release_date": m.release_date or "",
+            "maker": m.maker or "",
+            "director": m.director or "",
+            "series": m.series or "",
+            "actors": m.actors or top_actors,
+            "rating": m.rating,
+            "votes": m.votes,
+            "cover_url": m.cover_url or top_cover,
+            "source_url": m.source_url,
+        }
+
+        if len(sub_candidates) >= 2:
+            candidates.append({"candidate_id": f"c{cid}", **merged_cand})
+            cid += 1
+            for sc in sub_candidates:
+                candidates.append({"candidate_id": f"c{cid}", **sc})
+                cid += 1
+        elif len(sub_candidates) == 1:
+            sc = sub_candidates[0]
+            if not sc["actors"] and top_actors:
+                sc["actors"] = top_actors
+            if not sc["cover_url"] and top_cover:
+                sc["cover_url"] = top_cover
+            candidates.append({"candidate_id": f"c{cid}", **sc})
+            cid += 1
+        elif any([merged_cand["title"], merged_cand["release_date"], merged_cand["maker"], merged_cand["director"], merged_cand["series"], merged_cand["actors"]]):
+            candidates.append({"candidate_id": f"c{cid}", **merged_cand})
+            cid += 1
+
+    return {
+        "query_code": canon_query,
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+        "total": len(candidates),
+        "candidates": candidates,
+    }
 
 
 class PilotImportManager:

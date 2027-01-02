@@ -48,6 +48,7 @@ from eva.services.intake import (
 from eva.services.pilot_online import (
     PilotImportManager,
     fetch_cover_preview_bytes,
+    lookup_pilot_metadata_candidates,
     search_pilot_online,
 )
 from eva.services.thumbs import (
@@ -303,9 +304,13 @@ class EvaService:
             "release_desc",
             "release_asc",
             "updated_desc",
+            "updated_asc",
             "code_asc",
+            "code_desc",
             "size_desc",
+            "size_asc",
             "rating_desc",
+            "rating_asc",
         ):
             sort = "release_desc"
 
@@ -504,23 +509,46 @@ class EvaService:
                 "CASE WHEN v.release_date IS NULL OR v.release_date = '' THEN 1 ELSE 0 END ASC, v.release_date ASC, v.video_id ASC"
             )
         elif sort == "updated_desc":
-            order_parts.append("v.updated_at DESC, v.video_id DESC")
-        elif sort == "code_asc":
-            order_parts.append("COALESCE(v.canonical_code, 'ZZZZ') ASC, v.video_id ASC")
-        elif sort == "size_desc":
             order_parts.append(
-                """COALESCE((
+                "CASE WHEN v.updated_at IS NULL OR v.updated_at = '' THEN 1 ELSE 0 END ASC, v.updated_at DESC, v.video_id DESC"
+            )
+        elif sort == "updated_asc":
+            order_parts.append(
+                "CASE WHEN v.updated_at IS NULL OR v.updated_at = '' THEN 1 ELSE 0 END ASC, v.updated_at ASC, v.video_id ASC"
+            )
+        elif sort == "code_asc":
+            order_parts.append(
+                "CASE WHEN v.canonical_code IS NULL OR TRIM(v.canonical_code) = '' THEN 1 ELSE 0 END ASC, v.canonical_code ASC, v.video_id ASC"
+            )
+        elif sort == "code_desc":
+            order_parts.append(
+                "CASE WHEN v.canonical_code IS NULL OR TRIM(v.canonical_code) = '' THEN 1 ELSE 0 END ASC, v.canonical_code DESC, v.video_id DESC"
+            )
+        elif sort == "size_desc":
+            size_expr = """COALESCE((
                     SELECT SUM(mf.size_bytes) FROM media_files mf
                     WHERE mf.video_id = v.video_id AND mf.asset_type = 'video' AND mf.status = 'present'
                 ), COALESCE((
                     SELECT MAX(mg.size_bytes) FROM magnets mg WHERE mg.video_id = v.video_id
-                ), 0)) DESC, v.video_id DESC"""
-            )
+                ), 0))"""
+            order_parts.append(f"CASE WHEN {size_expr} > 0 THEN 0 ELSE 1 END ASC, {size_expr} DESC, v.video_id DESC")
+        elif sort == "size_asc":
+            size_expr = """COALESCE((
+                    SELECT SUM(mf.size_bytes) FROM media_files mf
+                    WHERE mf.video_id = v.video_id AND mf.asset_type = 'video' AND mf.status = 'present'
+                ), COALESCE((
+                    SELECT MAX(mg.size_bytes) FROM magnets mg WHERE mg.video_id = v.video_id
+                ), 0))"""
+            order_parts.append(f"CASE WHEN {size_expr} > 0 THEN 0 ELSE 1 END ASC, {size_expr} ASC, v.video_id ASC")
         elif sort == "rating_desc":
+            rating_expr = "(SELECT MAX(vs.rating) FROM video_sources vs WHERE vs.video_id = v.video_id)"
             order_parts.append(
-                """COALESCE((
-                    SELECT MAX(vs.rating) FROM video_sources vs WHERE vs.video_id = v.video_id
-                ), -1) DESC, v.release_date DESC, v.video_id DESC"""
+                f"CASE WHEN {rating_expr} IS NULL THEN 1 ELSE 0 END ASC, {rating_expr} DESC, v.release_date DESC, v.video_id DESC"
+            )
+        elif sort == "rating_asc":
+            rating_expr = "(SELECT MAX(vs.rating) FROM video_sources vs WHERE vs.video_id = v.video_id)"
+            order_parts.append(
+                f"CASE WHEN {rating_expr} IS NULL THEN 1 ELSE 0 END ASC, {rating_expr} ASC, v.release_date DESC, v.video_id ASC"
             )
 
         order_sql = ", ".join(order_parts)
@@ -1779,6 +1807,19 @@ class EvaService:
     def pilot_proxy_cover(self, url: str) -> tuple[bytes, str]:
         self._require_writable()
         return fetch_cover_preview_bytes(self.settings, url)
+
+    def pilot_metadata_lookup(
+        self,
+        *,
+        code: str,
+        source_factory: Any = None,
+    ) -> dict[str, Any]:
+        self._require_writable()
+        return lookup_pilot_metadata_candidates(
+            self.settings,
+            code=code,
+            source_factory=source_factory,
+        )
 
     def create_backup(self) -> dict[str, Any]:
         self._require_writable()
