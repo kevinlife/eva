@@ -15,7 +15,12 @@ import {
   Wrench,
   XCircle,
 } from 'lucide-react';
-import { fetchTransferJobs, triggerDbBackup } from '../api/client';
+import {
+  fetchTransferJobs,
+  refreshMountStatus,
+  simulateMountStatus,
+  triggerDbBackup,
+} from '../api/client';
 import HotQueryPanel from '../components/HotQueryPanel';
 import OnlineSearchPanel from '../components/OnlineSearchPanel';
 import TransferJobsPanel from '../components/TransferJobsPanel';
@@ -48,8 +53,11 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [backingUp, setBackingUp] = useState(false);
+  const [checkingMounts, setCheckingMounts] = useState(false);
+  const [simulatingRoot, setSimulatingRoot] = useState<string | null>(null);
   const [activeJobCount, setActiveJobCount] = useState(0);
   const [showOfflineRoots, setShowOfflineRoots] = useState(false);
+  const [showRetiredRoots, setShowRetiredRoots] = useState(false);
 
   const rawTab = (searchParams.get('tab') || 'overview').toLowerCase();
   const activeTab: OpsTab =
@@ -97,6 +105,35 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
       onNotify(err instanceof Error ? err.message : '線上備份失敗', 'error');
     } finally {
       setBackingUp(false);
+    }
+  };
+
+  const handleRefreshMounts = async () => {
+    setCheckingMounts(true);
+    try {
+      await refreshMountStatus();
+      onNotify('已完成儲存池掛載狀態檢測（已清除模擬狀態）', 'success');
+      onRefreshOverview();
+    } catch (err: unknown) {
+      onNotify(err instanceof Error ? err.message : '掛載狀態檢測失敗', 'error');
+    } finally {
+      setCheckingMounts(false);
+    }
+  };
+
+  const handleSimulateMount = async (rootCode: string, nextOnline: boolean) => {
+    setSimulatingRoot(rootCode);
+    try {
+      await simulateMountStatus(rootCode, nextOnline);
+      onNotify(
+        `已模擬 ${rootCode} 為「${nextOnline ? '在線' : '離線'}」（僅記憶體狀態，未更動實體掛載）`,
+        'info'
+      );
+      onRefreshOverview();
+    } catch (err: unknown) {
+      onNotify(err instanceof Error ? err.message : '模擬狀態切換失敗', 'error');
+    } finally {
+      setSimulatingRoot(null);
     }
   };
 
@@ -316,59 +353,118 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
             )}
           </section>
 
-          {/* 儲存池掛載狀態（按名稱排序、在線展開顯示、離線預設收合；含 Aria2 下載池監控） */}
+          {/* 儲存池掛載狀態（首次偵測快取＋手動「掛載狀態檢測」、模擬在線／離線開關、退役池預設收合） */}
           {overview && (() => {
             const sortedRoots = [...overview.storage_roots].sort((a, b) =>
               a.root_code.localeCompare(b.root_code, 'en', { sensitivity: 'base' })
             );
-            const mountedRoots = sortedRoots.filter((r) => r.mounted);
-            const offlineRoots = sortedRoots.filter((r) => !r.mounted);
+            const activePoolRoots = sortedRoots.filter((r) => r.is_active === 1);
+            const retiredRoots = sortedRoots.filter((r) => r.is_active !== 1);
+            const mountedRoots = activePoolRoots.filter((r) => r.mounted);
+            const offlineRoots = activePoolRoots.filter((r) => !r.mounted);
 
-            const renderRootCard = (root: OverviewStatsResponse['storage_roots'][number]) => (
-              <div
-                key={root.root_code}
-                className="rounded-theme-input border border-hairline bg-subtle/45 p-3.5 text-xs dark:border-hairline dark:bg-subtle/45"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="font-mono font-bold text-ink dark:text-ink">
-                      {root.root_code}
-                    </span>
-                    <span className="truncate text-ink-muted dark:text-ink-muted">
-                      {root.display_name}
-                    </span>
+            const renderRootCard = (
+              root: OverviewStatsResponse['storage_roots'][number],
+              isRetired = false
+            ) => {
+              const isBusy = simulatingRoot === root.root_code;
+              return (
+                <div
+                  key={root.root_code}
+                  className={`rounded-theme-input border border-hairline p-3.5 text-xs dark:border-hairline ${
+                    isRetired
+                      ? 'bg-subtle/25 opacity-80 dark:bg-subtle/25'
+                      : 'bg-subtle/45 dark:bg-subtle/45'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="font-mono font-bold text-ink dark:text-ink">
+                        {root.root_code}
+                      </span>
+                      <span className="truncate text-ink-muted dark:text-ink-muted">
+                        {root.display_name}
+                      </span>
+                      {!isRetired && root.simulated && (
+                        <span className="shrink-0 rounded-theme-pill bg-gold-soft px-1.5 py-0.5 text-[10px] font-semibold text-gold dark:bg-gold-soft dark:text-gold">
+                          模擬
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {isRetired ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-theme-pill bg-surface px-2 py-0.5 text-[10px] font-semibold text-ink-muted dark:bg-surface dark:text-ink-muted">
+                          <XCircle className="h-3 w-3" />
+                          已退役
+                        </span>
+                      ) : (
+                        <>
+                          {!readonlyMode && (
+                            <div
+                              className="inline-flex items-center rounded-theme-pill border border-hairline bg-surface p-0.5 text-[10px] font-semibold dark:border-hairline dark:bg-surface"
+                              title="僅模擬顯示與播放按鈕狀態，不會變更實體環境掛載"
+                            >
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleSimulateMount(root.root_code, true)}
+                                className={`rounded-theme-pill px-2 py-0.5 transition-colors disabled:opacity-50 ${
+                                  root.mounted
+                                    ? 'bg-stock-soft text-stock dark:bg-stock-soft dark:text-stock'
+                                    : 'text-ink-muted hover:text-ink dark:text-ink-muted dark:hover:text-ink'
+                                }`}
+                              >
+                                在線
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleSimulateMount(root.root_code, false)}
+                                className={`rounded-theme-pill px-2 py-0.5 transition-colors disabled:opacity-50 ${
+                                  !root.mounted
+                                    ? 'bg-subtle text-ink dark:bg-subtle dark:text-ink'
+                                    : 'text-ink-muted hover:text-ink dark:text-ink-muted dark:hover:text-ink'
+                                }`}
+                              >
+                                離線
+                              </button>
+                            </div>
+                          )}
+                          <span
+                            className={`inline-flex shrink-0 items-center gap-1 rounded-theme-pill px-2 py-0.5 text-[10px] font-semibold ${
+                              root.mounted
+                                ? 'bg-stock-soft text-stock dark:bg-stock-soft dark:text-stock'
+                                : 'bg-surface text-ink-muted dark:bg-surface dark:text-ink-muted'
+                            }`}
+                          >
+                            {root.mounted ? (
+                              <>
+                                <CheckCircle2 className="h-3 w-3" />
+                                已掛載
+                              </>
+                            ) : (
+                              <>
+                                <XCircle className="h-3 w-3" />
+                                未掛載 / 離線
+                              </>
+                            )}
+                          </span>
+                        </>
+                      )}
+                    </div>
                   </div>
-                  <span
-                    className={`inline-flex shrink-0 items-center gap-1 rounded-theme-pill px-2 py-0.5 text-[10px] font-semibold ${
-                      root.mounted
-                        ? 'bg-stock-soft text-stock dark:bg-stock-soft dark:text-stock'
-                        : 'bg-surface text-ink-muted dark:bg-surface dark:text-ink-muted'
-                    }`}
-                  >
-                    {root.mounted ? (
-                      <>
-                        <CheckCircle2 className="h-3 w-3" />
-                        已掛載
-                      </>
-                    ) : (
-                      <>
-                        <XCircle className="h-3 w-3" />
-                        未掛載 / 離線
-                      </>
-                    )}
-                  </span>
+                  <div className="mt-1.5 break-all font-mono text-[11px] text-ink-muted dark:text-ink-muted">
+                    {root.nas_linux_path}
+                  </div>
+                  <div className="mt-2 flex items-center gap-3 font-mono text-[11px] tabular-nums text-ink-muted dark:text-ink-muted">
+                    <span>
+                      {root.root_id < 0 ? '待入庫檔案' : '現役檔案'}：{formatNumber(root.present_files)}
+                    </span>
+                    <span>影片檔：{formatNumber(root.present_videos)}</span>
+                  </div>
                 </div>
-                <div className="mt-1.5 break-all font-mono text-[11px] text-ink-muted dark:text-ink-muted">
-                  {root.nas_linux_path}
-                </div>
-                <div className="mt-2 flex items-center gap-3 font-mono text-[11px] tabular-nums text-ink-muted dark:text-ink-muted">
-                  <span>
-                    {root.root_id < 0 ? '待入庫檔案' : '現役檔案'}：{formatNumber(root.present_files)}
-                  </span>
-                  <span>影片檔：{formatNumber(root.present_videos)}</span>
-                </div>
-              </div>
-            );
+              );
+            };
 
             return (
               <section className="rounded-theme-card border border-hairline bg-surface p-5 shadow-theme-card dark:border-hairline dark:bg-surface">
@@ -376,14 +472,34 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
                   <h2 className="font-display text-base font-bold text-ink dark:text-ink">
                     儲存池與冷熱分離掛載狀態（storage_roots）
                   </h2>
-                  <span className="font-mono text-[11px] text-ink-muted dark:text-ink-muted">
-                    在線 {mountedRoots.length} · 離線 {offlineRoots.length}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {overview.mount_checked_at && (
+                      <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-muted dark:text-ink-muted">
+                        <Clock className="h-3 w-3" />
+                        上次檢測：{overview.mount_checked_at}
+                      </span>
+                    )}
+                    <span className="font-mono text-[11px] text-ink-muted dark:text-ink-muted">
+                      在線 {mountedRoots.length} · 離線 {offlineRoots.length}
+                    </span>
+                    {!readonlyMode && (
+                      <button
+                        type="button"
+                        disabled={checkingMounts}
+                        onClick={handleRefreshMounts}
+                        title="重新檢測所有現役儲存池實體掛載狀態，並清除模擬切換狀態"
+                        className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill border border-hairline bg-subtle px-3 py-1 text-xs font-semibold text-ink shadow-theme-btn hover:border-accent/50 disabled:opacity-50 dark:border-hairline dark:bg-subtle dark:text-ink"
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 ${checkingMounts ? 'animate-spin' : ''}`} />
+                        <span>{checkingMounts ? '檢測中…' : '掛載狀態檢測'}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {mountedRoots.length > 0 ? (
                   <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-                    {mountedRoots.map(renderRootCard)}
+                    {mountedRoots.map((r) => renderRootCard(r, false))}
                   </div>
                 ) : (
                   <div className="mt-3 rounded-theme-input border border-dashed border-hairline bg-subtle/35 px-4 py-5 text-center text-xs text-ink-muted dark:border-hairline dark:bg-subtle/35 dark:text-ink-muted">
@@ -414,7 +530,36 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
 
                     {showOfflineRoots && (
                       <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-                        {offlineRoots.map(renderRootCard)}
+                        {offlineRoots.map((r) => renderRootCard(r, false))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {retiredRoots.length > 0 && (
+                  <div className="mt-4">
+                    <button
+                      type="button"
+                      aria-expanded={showRetiredRoots}
+                      onClick={() => setShowRetiredRoots((v) => !v)}
+                      className="tactile-press flex w-full items-center justify-between gap-2 rounded-theme-input border border-hairline bg-subtle/35 px-3.5 py-2 text-xs font-medium text-ink-muted hover:border-hairline hover:text-ink dark:border-hairline dark:bg-subtle/35 dark:text-ink-muted dark:hover:text-ink"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        {showRetiredRoots ? (
+                          <ChevronDown className="h-4 w-4" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4" />
+                        )}
+                        <span>已退役歷史池（{retiredRoots.length}）</span>
+                      </span>
+                      <span className="text-[11px]">
+                        {showRetiredRoots ? '點擊收合' : '點擊展開'}
+                      </span>
+                    </button>
+
+                    {showRetiredRoots && (
+                      <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                        {retiredRoots.map((r) => renderRootCard(r, true))}
                       </div>
                     )}
                   </div>

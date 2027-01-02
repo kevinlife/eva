@@ -135,6 +135,7 @@ export interface MediaFileItem {
   readonly first_seen_at: string | null;
   readonly last_seen_at: string | null;
   readonly cover_ver?: string | null;
+  readonly root_mounted?: boolean | null;
   readonly stream_info?: MediaStreamInfo | null;
   readonly paths: RenderedPaths;
 }
@@ -323,10 +324,13 @@ export interface OverviewStatsResponse {
     readonly is_active: number;
     readonly is_legacy: number;
     readonly mounted: boolean;
+    readonly real_mounted?: boolean;
+    readonly simulated?: boolean;
     readonly present_files: number;
     readonly present_videos: number;
     readonly notes: string | null;
   }[];
+  readonly mount_checked_at?: string | null;
   readonly recent_runs: readonly {
     readonly run_id: number;
     readonly runner_type: string;

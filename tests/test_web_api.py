@@ -782,9 +782,9 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(aria2_root["present_files"], 2)
         self.assertEqual(aria2_root["present_videos"], 1)
 
-        # 不存在的目錄應回報未掛載且檔案數為 0
+        # 不存在的目錄在重新執行「掛載狀態檢測」後應回報未掛載且檔案數為 0
         self.settings.inbox_dir = self.tmp_dir / "not_mounted_inbox"
-        st, ov_off = self._req_json("GET", "/api/stats/overview")
+        st, ov_off = self._req_json("POST", "/api/ops/mounts/refresh", {})
         self.assertEqual(st, 200)
         aria2_off = next(r for r in ov_off["storage_roots"] if r["root_code"] == "ARIA2_INBOX")
         self.assertFalse(aria2_off["mounted"])

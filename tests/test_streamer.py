@@ -349,6 +349,41 @@ class TestStreamer(unittest.TestCase):
         self.assertEqual(parsed["bitrate_kbps"], 10835)
         self.assertEqual(parsed["audio_sample_rate"], 48000)
 
+    def test_detail_includes_root_mounted_status(self) -> None:
+        import shutil
+        from eva.api.service import EvaService
+
+        svc = EvaService(self.settings, readonly=False)
+        # 1. 首次查詢建立快照，在線狀態為 True
+        detail = svc.get_video_detail(self.vid1)
+        self.assertIsNotNone(detail)
+        vid_files = [f for f in detail["media_files"] if f["asset_type"] == "video"]
+        self.assertTrue(len(vid_files) > 0)
+        self.assertTrue(vid_files[0]["root_mounted"])
+
+        # 2. 移除實體目錄後，未按下「掛載狀態檢測」前應維持快照結果（不即時探測）
+        shutil.rmtree(self.avs_root)
+        detail_cached = svc.get_video_detail(self.vid1)
+        self.assertTrue([f for f in detail_cached["media_files"] if f["asset_type"] == "video"][0]["root_mounted"])
+
+        # 3. 模擬離線開關（僅記憶體覆寫）應即時影響詳情頁 root_mounted
+        ov_sim = svc.set_mount_override("JCD_AVS", False)
+        jcd_sim = next(r for r in ov_sim["storage_roots"] if r["root_code"] == "JCD_AVS")
+        self.assertFalse(jcd_sim["mounted"])
+        self.assertTrue(jcd_sim["simulated"])
+        detail_sim = svc.get_video_detail(self.vid1)
+        self.assertFalse([f for f in detail_sim["media_files"] if f["asset_type"] == "video"][0]["root_mounted"])
+
+        # 4. 執行「掛載狀態檢測」後清除模擬狀態，並反映實體目錄已離線
+        svc.refresh_mount_snapshot(clear_overrides=True)
+        ov_real = svc.get_overview_stats()
+        jcd_real = next(r for r in ov_real["storage_roots"] if r["root_code"] == "JCD_AVS")
+        self.assertFalse(jcd_real["mounted"])
+        self.assertFalse(jcd_real["simulated"])
+        self.assertIsNotNone(ov_real.get("mount_checked_at"))
+        detail_offline = svc.get_video_detail(self.vid1)
+        self.assertFalse([f for f in detail_offline["media_files"] if f["asset_type"] == "video"][0]["root_mounted"])
+
 
 if __name__ == "__main__":
     unittest.main()

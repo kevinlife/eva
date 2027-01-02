@@ -17,6 +17,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import sqlite3
+import threading
 import time
 from typing import Any
 
@@ -77,6 +78,114 @@ class EvaService:
         self.transfer_jobs = TransferJobManager(self.settings, readonly=self.readonly)
         self.pilot_imports = PilotImportManager(self.settings, readonly=self.readonly)
         self._streamer: Any = None
+        self._mount_lock = threading.Lock()
+        self._mount_snapshot: dict[str, bool] = {}
+        self._mount_overrides: dict[str, bool] = {}
+        self._mount_checked_at: str | None = None
+        self._mount_initialized = False
+
+    def _now_utc8_str(self) -> str:
+        tz_utc8 = timezone(timedelta(hours=8))
+        return datetime.now(tz_utc8).strftime("%Y-%m-%d %H:%M:%S")
+
+    def refresh_mount_snapshot(self, *, clear_overrides: bool = True) -> dict[str, Any]:
+        """重新偵測所有現役儲存池掛載狀態並寫入常駐快照（僅處理 is_active=1，不探測退役池）。"""
+        conn = self._connect(read_only=True)
+        try:
+            roots_rows = conn.execute(
+                """
+                SELECT r.root_code, r.nas_linux_path, r.is_active,
+                       (SELECT COUNT(*) FROM media_files m WHERE m.storage_root_id = r.root_id AND m.status = 'present') AS present_files
+                FROM storage_roots r
+                """
+            ).fetchall()
+        finally:
+            conn.close()
+
+        jcd_db_path = next(
+            (str(r["nas_linux_path"]) for r in roots_rows if str(r["root_code"]).upper() == "JCD_AVS"),
+            None,
+        )
+        mount_prefix_map = derive_container_mount_prefix(jcd_db_path, self.settings.avs_root)
+        new_snapshot: dict[str, bool] = {}
+        for r in roots_rows:
+            rc = str(r["root_code"]).upper()
+            if int(r["is_active"] or 0) != 1:
+                continue
+            runtime_path = resolve_runtime_root_path(
+                str(r["root_code"]),
+                str(r["nas_linux_path"]),
+                avs_root=self.settings.avs_root,
+                cover_dir=self.settings.cover_dir,
+                extra_roots=self.settings.extra_roots,
+                mount_prefix_map=mount_prefix_map,
+            )
+            new_snapshot[rc] = is_storage_root_mounted(
+                runtime_path,
+                expected_files=int(r["present_files"] or 0),
+            )
+
+        if not self.readonly and self.settings.inbox_dir:
+            inbox_rt = Path(self.settings.inbox_dir)
+            new_snapshot["ARIA2_INBOX"] = is_storage_root_mounted(inbox_rt, expected_files=0)
+
+        checked_at = self._now_utc8_str()
+        with self._mount_lock:
+            self._mount_snapshot = new_snapshot
+            self._mount_checked_at = checked_at
+            self._mount_initialized = True
+            if clear_overrides:
+                self._mount_overrides.clear()
+
+        return {
+            "checked_at": checked_at,
+            "snapshot": dict(new_snapshot),
+        }
+
+    def _ensure_mount_snapshot(self) -> None:
+        with self._mount_lock:
+            ready = self._mount_initialized
+        if not ready:
+            self.refresh_mount_snapshot(clear_overrides=False)
+
+    def _get_root_mount_state(self, root_code: str) -> tuple[bool, bool, bool]:
+        """回傳 (effective_mounted, real_mounted, simulated)，一律讀取快取快照、零即時 I/O。"""
+        self._ensure_mount_snapshot()
+        rc = (root_code or "").strip().upper()
+        with self._mount_lock:
+            real_mounted = self._mount_snapshot.get(rc, False)
+            if rc in self._mount_overrides:
+                return self._mount_overrides[rc], real_mounted, True
+            return real_mounted, real_mounted, False
+
+    def set_mount_override(self, root_code: str, online: bool | None) -> dict[str, Any]:
+        """設定或清除現役儲存池的模擬上線／離線狀態（僅記憶體狀態，不動實體環境）。"""
+        self._require_writable()
+        rc = (root_code or "").strip().upper()
+        if not rc:
+            raise ValueError("缺少 root_code")
+
+        if rc != "ARIA2_INBOX":
+            conn = self._connect(read_only=True)
+            try:
+                row = conn.execute(
+                    "SELECT root_code, is_active FROM storage_roots WHERE UPPER(root_code) = ? LIMIT 1",
+                    (rc,),
+                ).fetchone()
+            finally:
+                conn.close()
+            if not row:
+                raise LookupError(f"找不到指定的儲存池：{rc}")
+            if int(row["is_active"] or 0) != 1:
+                raise ValueError(f"已退役儲存池 {rc} 不支援模擬狀態切換")
+
+        self._ensure_mount_snapshot()
+        with self._mount_lock:
+            if online is None:
+                self._mount_overrides.pop(rc, None)
+            else:
+                self._mount_overrides[rc] = bool(online)
+        return self.get_overview_stats()
 
     def _get_streamer(self) -> Any:
         self._require_writable()
@@ -203,35 +312,30 @@ class EvaService:
                 ORDER BY r.is_active DESC, r.is_legacy ASC, r.root_id ASC
                 """
             ).fetchall()
-            jcd_db_path = next(
-                (str(r["nas_linux_path"]) for r in roots_rows if str(r["root_code"]).upper() == "JCD_AVS"),
-                None,
-            )
-            mount_prefix_map = derive_container_mount_prefix(jcd_db_path, self.settings.avs_root)
+            self._ensure_mount_snapshot()
             storage_roots = []
             for r in roots_rows:
                 d = dict(r)
-                runtime_path = resolve_runtime_root_path(
-                    str(r["root_code"]),
-                    str(r["nas_linux_path"]),
-                    avs_root=self.settings.avs_root,
-                    cover_dir=self.settings.cover_dir,
-                    extra_roots=self.settings.extra_roots,
-                    mount_prefix_map=mount_prefix_map,
-                )
-                d["mounted"] = is_storage_root_mounted(
-                    runtime_path,
-                    expected_files=int(r["present_files"] or 0),
-                )
+                is_active = int(r["is_active"] or 0) == 1
+                if is_active:
+                    eff, real, sim = self._get_root_mount_state(str(r["root_code"]))
+                    d["mounted"] = eff
+                    d["real_mounted"] = real
+                    d["simulated"] = sim
+                else:
+                    d["mounted"] = False
+                    d["real_mounted"] = False
+                    d["simulated"] = False
                 storage_roots.append(d)
 
             # 動態監控 Aria2 下載池（僅非唯讀模式顯示；不寫入 mv.db Schema）
             if not self.readonly and self.settings.inbox_dir:
                 inbox_rt = Path(self.settings.inbox_dir)
-                inbox_mounted = is_storage_root_mounted(inbox_rt, expected_files=0)
+                inbox_eff, inbox_real, inbox_sim = self._get_root_mount_state("ARIA2_INBOX")
+                inbox_mounted = inbox_eff
                 inbox_files = 0
                 inbox_videos = 0
-                if inbox_mounted:
+                if inbox_real:
                     try:
                         for _, dirnames, filenames in os.walk(inbox_rt):
                             dirnames[:] = [
@@ -244,7 +348,6 @@ class EvaService:
                                 if classify_asset_type(fn) == "video":
                                     inbox_videos += 1
                     except OSError:
-                        inbox_mounted = False
                         inbox_files = 0
                         inbox_videos = 0
                 display_inbox = (
@@ -263,6 +366,8 @@ class EvaService:
                         "is_active": 1,
                         "is_legacy": 0,
                         "mounted": inbox_mounted,
+                        "real_mounted": inbox_real,
+                        "simulated": inbox_sim,
                         "present_files": inbox_files,
                         "present_videos": inbox_videos,
                         "notes": "Aria2 下載暫存與入庫來源監控池",
@@ -312,9 +417,12 @@ class EvaService:
                         "filename": latest_file.name,
                         "size_bytes": int(st.st_size),
                     }
+            with self._mount_lock:
+                mount_checked_at = self._mount_checked_at
             return {
                 "counts": counts,
                 "storage_roots": storage_roots,
+                "mount_checked_at": mount_checked_at,
                 "recent_runs": recent_runs,
                 "db_size_bytes": db_size,
                 "last_backup": last_backup,
@@ -1065,10 +1173,11 @@ class EvaService:
                 ).fetchall()
             ]
 
+            self._ensure_mount_snapshot()
             media_files: list[dict[str, Any]] = []
             for r in conn.execute(
                 """
-                SELECT m.*, sr.root_code, sr.display_name AS root_display_name, sr.nas_linux_path AS _nas_linux_path
+                SELECT m.*, sr.root_code, sr.display_name AS root_display_name, sr.nas_linux_path AS _nas_linux_path, sr.is_active AS _root_is_active
                 FROM media_files m
                 JOIN storage_roots sr ON sr.root_id = m.storage_root_id
                 WHERE m.video_id = ?
@@ -1084,6 +1193,16 @@ class EvaService:
             ).fetchall():
                 d = dict(r)
                 nas_linux_path = str(d.pop("_nas_linux_path", "") or "")
+                root_is_active = int(d.pop("_root_is_active", 1) or 0) == 1
+                root_code_str = str(d.get("root_code") or "")
+                if d["asset_type"] == "video":
+                    if root_is_active:
+                        eff_mounted, _, _ = self._get_root_mount_state(root_code_str)
+                        d["root_mounted"] = eff_mounted
+                    else:
+                        d["root_mounted"] = False
+                else:
+                    d["root_mounted"] = None
                 d["cover_ver"] = (
                     self._compute_cover_ver({**d, "nas_linux_path": nas_linux_path})
                     if d["asset_type"] in ("cover", "fanart")

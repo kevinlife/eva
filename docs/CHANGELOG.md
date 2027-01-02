@@ -6,6 +6,20 @@
 
 ## [未發布]
 
+## [2.1.0] - 2027-01-02
+
+### 新增
+
+- **儲存池掛載狀態常駐快照與「掛載狀態檢測」按鈕**：後端改於啟動／首次查詢時對現役儲存池（`is_active = 1`，含非唯讀 `ARIA2_INBOX`）偵測一次並保存快照，`GET /api/stats/overview` 與 `GET /api/videos/<id>` 一律只讀快照、不再於開網頁或切頁時觸發即時磁碟／SMB 探測；「系統維運 → 系統總覽」新增 **「掛載狀態檢測」** 按鈕（`POST /api/ops/mounts/refresh`）與上次檢測時間顯示（唯讀模式強制 `403`）。
+- **現役儲存池模擬「在線／離線」開關**（僅非唯讀模式顯示）：「系統總覽」每個現役池卡片新增繁體中文 `在線`／`離線` 模擬切換（`POST /api/ops/mounts/simulate`，僅記憶體覆寫、不動實體掛載，顯示「模擬」標籤），按下「掛載狀態檢測」時自動清除模擬並恢復真實狀態。
+- **目標儲存庫離線時播放按鈕反灰且停用**：作品詳情頁 `media_files` 附加快照計算之 `root_mounted`；離線時儲存庫徽章轉灰並標示「（離線）」，`▶ 播放` 按鈕反灰、`disabled` 且無法點擊。
+- **舊儲存池軟退役工具（`scripts/retire_legacy_roots.py`）**：支援 `--dry-run` / `--apply` 與 `--logfile`，將永久刪除的舊池（`CSD_CACHEDEV3`、`CSD_VOL02`、`LEGACY_ORIGIN_TXT`、`PSE_CACHEDEV3`）標記為 `is_active = 0, is_legacy = 1`，殘留 `present`/`active` 紀錄依 Append-Only 原則標記為 `deleted` 並追加 `location_transitions`（`action='delete'`）稽核紀錄。
+
+### 變更
+
+- **已退役歷史池預設收合**：「系統總覽 → 儲存池與冷熱分離掛載狀態」將 `is_active = 0` 舊池移出在線／離線計數，收合於獨立 **「已退役歷史池（N）」** 折疊列（卡片標示「已退役」且不提供模擬開關）。
+- **離線 CIFS/SMB 快速預檢**：`is_storage_root_mounted()` 對 `cifs` / `smb3` 掛載點先以 `0.4s` TCP `445` 預檢，避免冷儲存 NAS 關機時卡死於核心逾時。
+
 ## [2.0.0] - 2027-01-02
 
 ### 新增

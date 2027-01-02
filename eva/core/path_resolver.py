@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import os
 from pathlib import Path, PurePosixPath
+import socket
 import sqlite3
 from typing import Any, Sequence
 
@@ -88,8 +89,70 @@ def resolve_runtime_root_path(
     return Path(nas_linux_path)
 
 
+def _probe_cifs_mount_reachable(path: Path, *, timeout: float = 0.4) -> bool | None:
+    """檢查路徑所屬的 CIFS/SMB 掛載點遠端主機是否可連線，避免離線時卡死於核心逾時。
+
+    回傳 True/False 代表明確偵測到 CIFS/SMB 掛載的連線結果；None 代表非網路掛載或無需攔截。
+    """
+    mounts_file = Path("/proc/mounts")
+    if not mounts_file.is_file():
+        return None
+    try:
+        target = str(PurePosixPath(os.path.abspath(str(path))))
+    except Exception:
+        return None
+
+    best_mp = ""
+    best_src = ""
+    best_fstype = ""
+    best_opts = ""
+    try:
+        with mounts_file.open("r", encoding="utf-8", errors="ignore") as fh:
+            for line in fh:
+                parts = line.split()
+                if len(parts) < 4:
+                    continue
+                src, mp, fstype, opts = parts[0], parts[1], parts[2].lower(), parts[3]
+                # /proc/mounts 中的空白會被跳脫為 \040
+                mp_decoded = mp.replace("\\040", " ")
+                if target == mp_decoded or target.startswith(mp_decoded.rstrip("/") + "/"):
+                    if len(mp_decoded) > len(best_mp):
+                        best_mp = mp_decoded
+                        best_src = src
+                        best_fstype = fstype
+                        best_opts = opts
+    except OSError:
+        return None
+
+    if best_fstype not in ("cifs", "smb3"):
+        return None
+
+    host = ""
+    for opt in best_opts.split(","):
+        if opt.startswith("addr="):
+            host = opt[5:].strip()
+            break
+    if not host and best_src.startswith("//"):
+        host = best_src[2:].split("/", 1)[0].strip()
+    if not host:
+        return None
+
+    sock = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_STREAM)
+    sock.settimeout(timeout)
+    try:
+        sock.connect((host, 445))
+        return True
+    except OSError:
+        return False
+    finally:
+        sock.close()
+
+
 def is_storage_root_mounted(path: Path, *, expected_files: int = 0) -> bool:
     """判斷儲存池是否實際在線可讀，並排除 DB 預期有檔但實際為空的佔位目錄。"""
+    reachable = _probe_cifs_mount_reachable(path)
+    if reachable is False:
+        return False
     try:
         if not path.is_dir():
             return False

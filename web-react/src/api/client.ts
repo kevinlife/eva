@@ -124,6 +124,23 @@ export function triggerDbBackup(): Promise<{
   return requestJson('/api/ops/backup', { method: 'POST', body: '{}' });
 }
 
+export function refreshMountStatus(): Promise<OverviewStatsResponse> {
+  return requestJson<OverviewStatsResponse>('/api/ops/mounts/refresh', {
+    method: 'POST',
+    body: '{}',
+  });
+}
+
+export function simulateMountStatus(
+  rootCode: string,
+  online: boolean | null
+): Promise<OverviewStatsResponse> {
+  return requestJson<OverviewStatsResponse>('/api/ops/mounts/simulate', {
+    method: 'POST',
+    body: JSON.stringify({ root_code: rootCode, online }),
+  });
+}
+
 export function submitMagnetDownload(
   payload: DownloadSubmitPayload
 ): Promise<DownloadSubmitResponse> {

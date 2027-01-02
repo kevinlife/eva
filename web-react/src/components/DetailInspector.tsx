@@ -676,6 +676,7 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
             <div className="space-y-2">
               {videoFiles.map((f) => {
                 const displayPath = f.paths[pathMode] || f.paths.linux || f.relative_path;
+                const isRootOffline = f.root_mounted === false;
                 return (
                   <div
                     key={f.file_id}
@@ -683,8 +684,16 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="rounded-theme-pill bg-stock-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-stock dark:bg-stock-soft dark:text-stock">
+                        <span
+                          className={
+                            isRootOffline
+                              ? 'rounded-theme-pill bg-surface px-2 py-0.5 font-mono text-[11px] font-semibold text-ink-muted dark:bg-surface dark:text-ink-muted'
+                              : 'rounded-theme-pill bg-stock-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-stock dark:bg-stock-soft dark:text-stock'
+                          }
+                          title={isRootOffline ? '目標儲存庫目前離線' : undefined}
+                        >
                           {f.root_code}
+                          {isRootOffline ? '（離線）' : ''}
                         </span>
                         <span className="font-mono text-xs font-medium tabular-nums text-ink dark:text-ink">
                           {formatBytes(f.size_bytes)}
@@ -714,15 +723,22 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
                         {!readonlyMode && onPlayMedia && (
                           <button
                             type="button"
-                            onClick={() =>
+                            disabled={isRootOffline}
+                            title={isRootOffline ? '目標儲存庫目前離線，無法播放' : '線上播放'}
+                            onClick={() => {
+                              if (isRootOffline) return;
                               onPlayMedia({
                                 file_id: f.file_id,
                                 video_id: video.video_id,
                                 canonical_code: video.canonical_code,
                                 filename: f.filename,
-                              })
+                              });
+                            }}
+                            className={
+                              isRootOffline
+                                ? 'inline-flex shrink-0 cursor-not-allowed items-center gap-1 rounded-theme-pill border border-hairline bg-subtle px-2.5 py-1 text-[11px] font-semibold text-ink-muted opacity-60 dark:border-hairline dark:bg-subtle dark:text-ink-muted'
+                                : 'tactile-press inline-flex shrink-0 items-center gap-1 rounded-theme-pill bg-accent px-2.5 py-1 text-[11px] font-semibold text-white shadow-theme-btn hover:bg-accent-deep dark:bg-accent dark:text-canvas dark:hover:bg-accent-deep'
                             }
-                            className="tactile-press inline-flex shrink-0 items-center gap-1 rounded-theme-pill bg-accent px-2.5 py-1 text-[11px] font-semibold text-white shadow-theme-btn hover:bg-accent-deep dark:bg-accent dark:text-canvas dark:hover:bg-accent-deep"
                           >
                             <Play className="h-3 w-3 fill-current" />
                             <span>播放</span>

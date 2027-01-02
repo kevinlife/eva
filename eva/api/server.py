@@ -446,6 +446,19 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, res)
                 return
 
+            if path == "/api/ops/mounts/refresh":
+                srv.service.refresh_mount_snapshot(clear_overrides=True)
+                self._send_json(HTTPStatus.OK, srv.service.get_overview_stats())
+                return
+
+            if path == "/api/ops/mounts/simulate":
+                payload = self._read_json_body()
+                raw_online = payload.get("online")
+                online_val: bool | None = None if raw_online is None else bool(raw_online)
+                res = srv.service.set_mount_override(str(payload.get("root_code") or ""), online_val)
+                self._send_json(HTTPStatus.OK, res)
+                return
+
             if path == "/api/downloads/submit":
                 payload = self._read_json_body()
                 raw_vid = payload.get("video_id")
