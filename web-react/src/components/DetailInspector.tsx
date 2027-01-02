@@ -24,6 +24,7 @@ import {
   ACTION_LABELS,
   LOCATION_STATE_LABELS,
   formatBytes,
+  formatSeriesBilingual,
 } from '../data/mockData';
 import type {
   DownloadTool,
@@ -626,7 +627,7 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
               <div>
                 <dt className="text-ink-muted dark:text-ink-muted">系列 / 來源</dt>
                 <dd className="mt-0.5 font-medium text-ink dark:text-ink">
-                  {video.series || video.metadata_source || '-'}
+                  {formatSeriesBilingual(video.series, video.series_zh) || video.metadata_source || '-'}
                 </dd>
               </div>
               {aliases.length > 1 && (

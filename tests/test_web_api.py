@@ -811,6 +811,43 @@ class TestWebAPI(unittest.TestCase):
             ro_server.shutdown()
             ro_server.server_close()
 
+    def test_series_translations_bilingual_and_zh_search(self) -> None:
+        from urllib.parse import quote
+        from eva.core.db import ensure_series_translations_table
+
+        conn = connect_db(self.db_path)
+        try:
+            ensure_series_translations_table(conn)
+            target_vid = int(conn.execute("SELECT video_id FROM videos ORDER BY video_id LIMIT 1").fetchone()[0])
+            conn.execute("UPDATE videos SET series = '脅迫スイートルーム' WHERE video_id = ?", (target_vid,))
+            conn.execute(
+                """
+                INSERT INTO series_translations (series_name, name_zh, updated_at)
+                VALUES ('脅迫スイートルーム', '脅迫套房', '2027-01-02 22:00:00')
+                """
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        # 1. 熱門查詢支援中文關鍵字反查日文系列並回傳 label_zh
+        st, hot = self._req_json("GET", f"/api/ops/hot-facets?q={quote('套房')}&limit=30")
+        self.assertEqual(st, 200)
+        self.assertEqual(len(hot["series"]), 1)
+        self.assertEqual(hot["series"][0]["label"], "脅迫スイートルーム")
+        self.assertEqual(hot["series"][0]["label_zh"], "脅迫套房")
+
+        # 2. 搜尋結果回傳 series_zh
+        st, res = self._req_json("GET", f"/api/search?stock=all&series={quote('脅迫スイートルーム')}")
+        self.assertEqual(st, 200)
+        self.assertEqual(res["series_zh"], "脅迫套房")
+
+        # 3. 作品詳情回傳 video.series_zh
+        st, det = self._req_json("GET", f"/api/videos/{target_vid}")
+        self.assertEqual(st, 200)
+        self.assertEqual(det["video"]["series"], "脅迫スイートルーム")
+        self.assertEqual(det["video"]["series_zh"], "脅迫套房")
+
 
 if __name__ == "__main__":
     unittest.main()

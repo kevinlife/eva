@@ -88,6 +88,7 @@ export interface SearchResponse {
   readonly page_size: number;
   readonly total_pages: number;
   readonly elapsed_ms: number;
+  readonly series_zh?: string | null;
 }
 
 export interface SearchQueryParams {
@@ -107,6 +108,7 @@ export interface SearchQueryParams {
   readonly actor: string;
   readonly maker: string;
   readonly series: string;
+  readonly series_zh?: string | null;
   readonly sort: SortOption;
   readonly page: number;
   readonly page_size: number;
@@ -262,6 +264,7 @@ export interface VideoDetailResponse {
     readonly director: string | null;
     readonly maker: string | null;
     readonly series: string | null;
+    readonly series_zh?: string | null;
     readonly notes: string | null;
     readonly metadata_source: string | null;
     readonly is_metadata_locked: boolean;
@@ -354,6 +357,7 @@ export interface OverviewStatsResponse {
 
 export interface HotFacetItem {
   readonly label: string;
+  readonly label_zh?: string | null;
   readonly video_count: number;
 }
 
@@ -503,6 +507,7 @@ export interface PilotMetadataCandidate {
   readonly maker: string;
   readonly director: string;
   readonly series: string;
+  readonly series_zh?: string | null;
   readonly actors: readonly string[];
   readonly rating: number | null;
   readonly votes: number | null;

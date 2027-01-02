@@ -157,6 +157,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
         layoutMode={layoutMode}
         isFoldableViewport={viewport === 'foldable'}
         availableRoots={availableRoots}
+        seriesZh={result?.series_zh}
         onUpdateFilter={onUpdateFilter}
         onResetFilters={onResetFilters}
         onChangeLayoutMode={onChangeLayoutMode}

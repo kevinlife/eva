@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { buildPilotCoverProxyUrl, lookupPilotMetadata } from '../api/client';
+import { formatSeriesBilingual } from '../data/mockData';
 import type { PilotMetadataCandidate } from '../types/eva';
 
 export interface MetadataLookupModalProps {
@@ -273,7 +274,9 @@ export const MetadataLookupModal: React.FC<MetadataLookupModalProps> = ({
                         </div>
                         <div>
                           <span className="text-ink-muted dark:text-ink-muted">系列：</span>
-                          <span className="text-ink dark:text-ink">{cand.series || '（空）'}</span>
+                          <span className="text-ink dark:text-ink">
+                            {cand.series ? formatSeriesBilingual(cand.series, cand.series_zh) : '（空）'}
+                          </span>
                         </div>
                         <div className="sm:col-span-2">
                           <span className="text-ink-muted dark:text-ink-muted">演員：</span>

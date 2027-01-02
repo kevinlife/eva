@@ -122,3 +122,14 @@ export function formatBytes(bytes: number | null | undefined): string {
 export function formatNumber(n: number | null | undefined): string {
   return Number(n || 0).toLocaleString('zh-Hant-TW');
 }
+
+export function formatSeriesBilingual(
+  raw: string | null | undefined,
+  zh?: string | null
+): string {
+  const base = (raw || '').trim();
+  if (!base) return '';
+  const trans = (zh || '').trim();
+  if (!trans || trans === base) return base;
+  return `${base}（${trans}）`;
+}

@@ -382,3 +382,16 @@ def ensure_media_streams_table(conn: sqlite3.Connection) -> None:
         )
         """
     )
+
+
+def ensure_series_translations_table(conn: sqlite3.Connection) -> None:
+    """確保 series_translations 系列繁體中文對照表存在（僅於可寫連線呼叫）。"""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS series_translations (
+            series_name TEXT PRIMARY KEY,
+            name_zh     TEXT NOT NULL,
+            updated_at  TEXT NOT NULL
+        )
+        """
+    )

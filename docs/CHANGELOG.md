@@ -6,6 +6,15 @@
 
 ## [未發布]
 
+## [2.2.0] - 2027-01-02
+
+### 新增
+
+- **系列（Series）雙語顯示 `原文（中文）` 與中文反查搜尋**：
+  - 新增 `series_translations` 輕量對照表（`eva/core/db.py`、`ensure_series_translations_table`）與匯入腳本（`scripts/import_series_translations.py` ＋ `scripts/data/series_translations.json`，收錄 **380** 筆繁體中文翻譯），`videos.series` 維持純日文原名不受影響；未來新系列無翻譯時自動僅顯示原文，補表後免重 build 即刻生效。
+  - 後端 `GET /api/ops/hot-facets` 支援同時以**日文原名或繁體中文關鍵字**篩選熱門系列並回傳 `label_zh`；`GET /api/search`、`GET /api/videos/<id>` 與 `POST /api/pilot/metadata-lookup` 同步回傳 `series_zh`。
+  - 前端新增 `formatSeriesBilingual()`，於「熱門查詢」膠囊、「首頁篩選標籤」、「作品詳情頁（系列 / 來源）」與「資料補齊單選視窗」統一顯示 **`原文（中文）`**（編輯表單保留純原名輸入）。
+
 ## [2.1.0] - 2027-01-02
 
 ### 新增

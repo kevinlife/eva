@@ -69,6 +69,27 @@ def _escape_like(token: str) -> str:
     return token.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def _has_series_translations_table(conn: sqlite3.Connection) -> bool:
+    return (
+        conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='series_translations'"
+        ).fetchone()
+        is not None
+    )
+
+
+def _get_series_zh_map(conn: sqlite3.Connection, names: list[str]) -> dict[str, str]:
+    cleaned = sorted({str(n).strip() for n in names if str(n or "").strip()})
+    if not cleaned or not _has_series_translations_table(conn):
+        return {}
+    ph = ",".join("?" for _ in cleaned)
+    rows = conn.execute(
+        f"SELECT series_name, name_zh FROM series_translations WHERE series_name IN ({ph})",
+        cleaned,
+    ).fetchall()
+    return {str(r["series_name"]): str(r["name_zh"]) for r in rows}
+
+
 class EvaService:
     """對接 mv.db 的執行緒安全服務層（每次請求建立短生命週期 SQLite 連線）。"""
 
@@ -516,30 +537,67 @@ class EvaService:
                 ).fetchall()
             ]
 
-            # 3. 熱門系列（Series）
+            # 3. 熱門系列（Series，支援同時搜尋日文原名與繁體中文翻譯）
             series_params: list[Any] = []
-            series_filter = ""
-            if like:
-                series_filter = "AND TRIM(series) LIKE ? ESCAPE '\\'"
-                series_params.append(like)
-            series_params.append(limit)
-            series = [
-                {"label": str(r["label"]), "video_count": int(r["video_count"])}
-                for r in conn.execute(
-                    f"""
-                    SELECT TRIM(series) AS label, COUNT(*) AS video_count
-                    FROM videos
-                    WHERE merged_into_video_id IS NULL
-                      AND series IS NOT NULL
-                      AND TRIM(series) NOT IN ('', '-')
-                      {series_filter}
-                    GROUP BY TRIM(series)
-                    ORDER BY video_count DESC, label ASC
-                    LIMIT ?
-                    """,
-                    series_params,
-                ).fetchall()
-            ]
+            if _has_series_translations_table(conn):
+                series_filter = ""
+                if like:
+                    series_filter = (
+                        "AND (TRIM(v.series) LIKE ? ESCAPE '\\' OR COALESCE(st.name_zh, '') LIKE ? ESCAPE '\\')"
+                    )
+                    series_params.extend([like, like])
+                series_params.append(limit)
+                series = [
+                    {
+                        "label": str(r["label"]),
+                        "label_zh": str(r["label_zh"]) if r["label_zh"] else None,
+                        "video_count": int(r["video_count"]),
+                    }
+                    for r in conn.execute(
+                        f"""
+                        SELECT TRIM(v.series) AS label,
+                               MAX(st.name_zh) AS label_zh,
+                               COUNT(*) AS video_count
+                        FROM videos v
+                        LEFT JOIN series_translations st ON st.series_name = TRIM(v.series)
+                        WHERE v.merged_into_video_id IS NULL
+                          AND v.series IS NOT NULL
+                          AND TRIM(v.series) NOT IN ('', '-')
+                          {series_filter}
+                        GROUP BY TRIM(v.series)
+                        ORDER BY video_count DESC, label ASC
+                        LIMIT ?
+                        """,
+                        series_params,
+                    ).fetchall()
+                ]
+            else:
+                series_filter = ""
+                if like:
+                    series_filter = "AND TRIM(series) LIKE ? ESCAPE '\\'"
+                    series_params.append(like)
+                series_params.append(limit)
+                series = [
+                    {
+                        "label": str(r["label"]),
+                        "label_zh": None,
+                        "video_count": int(r["video_count"]),
+                    }
+                    for r in conn.execute(
+                        f"""
+                        SELECT TRIM(series) AS label, COUNT(*) AS video_count
+                        FROM videos
+                        WHERE merged_into_video_id IS NULL
+                          AND series IS NOT NULL
+                          AND TRIM(series) NOT IN ('', '-')
+                          {series_filter}
+                        GROUP BY TRIM(series)
+                        ORDER BY video_count DESC, label ASC
+                        LIMIT ?
+                        """,
+                        series_params,
+                    ).fetchall()
+                ]
 
             # 4. 熱門番號前綴（Prefix）
             prefix_params: list[Any] = []
@@ -920,6 +978,11 @@ class EvaService:
             ).fetchall()
             video_ids = [int(r["video_id"]) for r in id_rows]
             items = self._hydrate_video_cards(conn, video_ids)
+            series_zh = (
+                _get_series_zh_map(conn, [series.strip()]).get(series.strip())
+                if series.strip()
+                else None
+            )
         finally:
             conn.close()
 
@@ -932,6 +995,7 @@ class EvaService:
             "page_size": page_size,
             "total_pages": total_pages,
             "elapsed_ms": elapsed_ms,
+            "series_zh": series_zh,
         }
 
     def _hydrate_video_cards(
@@ -1321,6 +1385,10 @@ class EvaService:
 
             v_dict = dict(row)
             v_dict["is_metadata_locked"] = bool(v_dict["is_metadata_locked"])
+            s_val = str(v_dict.get("series") or "").strip()
+            v_dict["series_zh"] = (
+                _get_series_zh_map(conn, [s_val]).get(s_val) if s_val else None
+            )
             return {
                 "video": v_dict,
                 "merged_from_video_id": merged_from,
@@ -1666,11 +1734,24 @@ class EvaService:
         source_factory: Any = None,
     ) -> dict[str, Any]:
         self._require_writable()
-        return lookup_pilot_metadata_candidates(
+        res = lookup_pilot_metadata_candidates(
             self.settings,
             code=code,
             source_factory=source_factory,
         )
+        cands = res.get("candidates") or []
+        if cands:
+            names = [str(c.get("series") or "") for c in cands if c.get("series")]
+            if names:
+                conn = self._connect(read_only=True)
+                try:
+                    zh_map = _get_series_zh_map(conn, names)
+                finally:
+                    conn.close()
+                for c in cands:
+                    s_name = str(c.get("series") or "").strip()
+                    c["series_zh"] = zh_map.get(s_name) if s_name else None
+        return res
 
     def fill_video_cover_from_url(
         self,

@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  formatSeriesBilingual,
   SEARCH_PLACEHOLDERS,
   SORT_FIELD_OPTIONS,
   STOCK_FILTER_OPTIONS,
@@ -34,6 +35,7 @@ export interface SearchFilterBarProps {
   readonly layoutMode: LayoutMode;
   readonly isFoldableViewport: boolean;
   readonly availableRoots: readonly { readonly root_code: string; readonly display_name: string }[];
+  readonly seriesZh?: string | null;
   readonly onUpdateFilter: <K extends keyof SearchQueryParams>(
     key: K,
     value: SearchQueryParams[K]
@@ -47,6 +49,7 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
   layoutMode,
   isFoldableViewport,
   availableRoots,
+  seriesZh,
   onUpdateFilter,
   onResetFilters,
   onChangeLayoutMode,
@@ -393,7 +396,7 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
           {query.series && (
             <span className="inline-flex items-center gap-1.5 rounded-theme-pill border border-accent/40 bg-accent-soft px-3 py-1 font-medium text-accent dark:border-accent/40 dark:bg-accent-soft dark:text-accent">
               <Layers className="h-3.5 w-3.5" />
-              <span>系列：{query.series}</span>
+              <span>系列：{formatSeriesBilingual(query.series, seriesZh)}</span>
               <button
                 type="button"
                 onClick={() => onUpdateFilter('series', '')}

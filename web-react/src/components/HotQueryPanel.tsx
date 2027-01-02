@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { fetchHotFacets } from '../api/client';
-import { formatNumber } from '../data/mockData';
+import { formatNumber, formatSeriesBilingual } from '../data/mockData';
 import type { HotFacetItem, HotFacetsResponse } from '../types/eva';
 
 export type HotFacetType = 'actor' | 'maker' | 'series' | 'code_prefix';
@@ -150,7 +150,7 @@ export const HotQueryPanel: React.FC<HotQueryPanelProps> = ({ onSelectFacet }) =
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="輸入關鍵字篩選演員、片商、系列或番號前綴…"
+            placeholder="輸入關鍵字篩選演員、片商、系列（支援中文）或番號前綴…"
             aria-label="篩選熱門查詢項目"
             className="w-full rounded-theme-input border border-hairline bg-subtle/60 py-2 pl-10 pr-9 text-xs text-ink placeholder:text-ink-muted/75 focus:border-accent focus:outline-none dark:border-hairline dark:bg-subtle/60 dark:text-ink sm:text-sm"
           />
@@ -198,21 +198,30 @@ export const HotQueryPanel: React.FC<HotQueryPanelProps> = ({ onSelectFacet }) =
 
           {sec.items.length > 0 ? (
             <div className="mt-3 flex flex-wrap gap-2">
-              {sec.items.map((item) => (
-                <button
-                  key={`${sec.key}-${item.label}`}
-                  type="button"
-                  onClick={() => onSelectFacet(sec.key, item.label)}
-                  className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill border border-hairline bg-subtle px-3 py-1.5 text-xs font-medium text-ink shadow-theme-btn hover:border-accent hover:text-accent dark:border-hairline dark:bg-subtle dark:text-ink dark:hover:text-accent"
-                >
-                  <span className={sec.mono ? 'font-mono font-semibold' : ''}>
-                    {item.label}
-                  </span>
-                  <span className="font-mono text-[10px] text-ink-muted dark:text-ink-muted">
-                    {formatNumber(item.video_count)}
-                  </span>
-                </button>
-              ))}
+              {sec.items.map((item) => {
+                const displayText =
+                  sec.key === 'series'
+                    ? formatSeriesBilingual(item.label, item.label_zh)
+                    : item.label;
+                return (
+                  <button
+                    key={`${sec.key}-${item.label}`}
+                    type="button"
+                    title={displayText}
+                    onClick={() => onSelectFacet(sec.key, item.label)}
+                    className="tactile-press inline-flex max-w-full items-center gap-1.5 rounded-theme-pill border border-hairline bg-subtle px-3 py-1.5 text-xs font-medium text-ink shadow-theme-btn hover:border-accent hover:text-accent dark:border-hairline dark:bg-subtle dark:text-ink dark:hover:text-accent"
+                  >
+                    <span
+                      className={`truncate ${sec.mono ? 'font-mono font-semibold' : ''}`}
+                    >
+                      {displayText}
+                    </span>
+                    <span className="shrink-0 font-mono text-[10px] text-ink-muted dark:text-ink-muted">
+                      {formatNumber(item.video_count)}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           ) : (
             !loading && (
