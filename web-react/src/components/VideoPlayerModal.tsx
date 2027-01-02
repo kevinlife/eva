@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   Cpu,
   Film,
@@ -14,6 +15,7 @@ import {
   createPlaySession,
   heartbeatPlaySession,
 } from '../api/client';
+import { formatBytes, formatNumber } from '../data/mockData';
 import type {
   MediaStreamInfo,
   PlayMediaTarget,
@@ -54,6 +56,77 @@ function buildCodecSummary(info: MediaStreamInfo | null | undefined): string | n
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+interface ChromiumVideoElement extends HTMLVideoElement {
+  webkitVideoDecodedByteCount?: number;
+  webkitAudioDecodedByteCount?: number;
+}
+
+interface LivePlaybackStats {
+  bitrateKbps: number | null;
+  bitrateSource: 'decoded' | 'hls' | null;
+  hlsBandwidthBps: number | null;
+  liveFps: number | null;
+  totalFrames: number | null;
+  droppedFrames: number | null;
+  bufferAheadSec: number;
+  renderWidth: number | null;
+  renderHeight: number | null;
+  paused: boolean;
+}
+
+function formatBitrate(kbps: number | null | undefined): string {
+  const n = Number(kbps);
+  if (!Number.isFinite(n) || n <= 0) return '-';
+  if (n >= 1000) {
+    const mbps = n / 1000;
+    return `${mbps >= 10 ? mbps.toFixed(1) : mbps.toFixed(2)} Mbps`;
+  }
+  return `${Math.round(n)} kbps`;
+}
+
+function formatFps(fps: number | null | undefined): string {
+  const n = Number(fps);
+  if (!Number.isFinite(n) || n <= 0) return '-';
+  const rounded = Math.round(n * 100) / 100;
+  return Number.isInteger(rounded) ? `${rounded} fps` : `${rounded.toFixed(2)} fps`;
+}
+
+function formatChannels(ch: number | null | undefined): string {
+  const n = Number(ch);
+  if (!Number.isFinite(n) || n <= 0) return '-';
+  if (n === 1) return '單聲道';
+  if (n === 2) return '2.0 立體聲';
+  if (n === 6) return '5.1 環繞';
+  if (n === 8) return '7.1 環繞';
+  return `${n} ch`;
+}
+
+function formatSampleRate(hz: number | null | undefined): string {
+  const n = Number(hz);
+  if (!Number.isFinite(n) || n <= 0) return '-';
+  const khz = n / 1000;
+  return Number.isInteger(khz) ? `${khz} kHz` : `${khz.toFixed(1)} kHz`;
+}
+
+function formatBandwidthMBs(bps: number | null | undefined): string {
+  const n = Number(bps);
+  if (!Number.isFinite(n) || n <= 0) return '-';
+  return `${(n / (1024 * 1024)).toFixed(2)} MB/s`;
+}
+
+function getBufferAheadSec(videoEl: HTMLVideoElement): number {
+  const { buffered, currentTime } = videoEl;
+  if (!buffered || buffered.length === 0) return 0;
+  for (let i = 0; i < buffered.length; i += 1) {
+    const start = buffered.start(i);
+    const end = buffered.end(i);
+    if (currentTime >= start - 0.25 && currentTime <= end) {
+      return Math.max(0, end - currentTime);
+    }
+  }
+  return 0;
+}
+
 export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   target,
   engine,
@@ -65,11 +138,23 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [activeEngine, setActiveEngine] = useState<PlayerEngine>(engine);
+  const [showStats, setShowStats] = useState(false);
+  const [liveStats, setLiveStats] = useState<LivePlaybackStats | null>(null);
 
   const sessionIdRef = useRef<string | null>(null);
   const xgContainerRef = useRef<HTMLDivElement | null>(null);
   const nativeVideoRef = useRef<HTMLVideoElement | null>(null);
   const onStreamProbedRef = useRef(onStreamProbed);
+  const hlsStatsRef = useRef<{ bitrateKbps: number | null; bandwidthBps: number | null }>({
+    bitrateKbps: null,
+    bandwidthBps: null,
+  });
+  const sampleRef = useRef<{
+    ts: number;
+    bytes: number | null;
+    frames: number | null;
+    videoEl: HTMLVideoElement | null;
+  }>({ ts: 0, bytes: null, frames: null, videoEl: null });
 
   useEffect(() => {
     onStreamProbedRef.current = onStreamProbed;
@@ -111,6 +196,10 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
 
   // 開啟／切換影片時建立播放工作階段，關閉時回收後端 FFmpeg 進程與暫存檔
   useEffect(() => {
+    setShowStats(false);
+    setLiveStats(null);
+    hlsStatsRef.current = { bitrateKbps: null, bandwidthBps: null };
+    sampleRef.current = { ts: 0, bytes: null, frames: null, videoEl: null };
     if (!target) {
       releaseActiveSession();
       setSession(null);
@@ -156,6 +245,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     let destroyFn: (() => void) | null = null;
 
     setPlaybackError(null);
+    setLiveStats(null);
+    hlsStatsRef.current = { bitrateKbps: null, bandwidthBps: null };
+    sampleRef.current = { ts: 0, bytes: null, frames: null, videoEl: null };
 
     if (activeEngine === 'xgplayer') {
       const container = xgContainerRef.current;
@@ -255,6 +347,22 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
                   void videoEl.play().catch(() => {});
                 }
               });
+              hls.on(Hls.Events.FRAG_LOADED, (_evt, data) => {
+                if (disposed) return;
+                const totalBytes = Number(data.frag?.stats?.total || 0);
+                const duration = Number(data.frag?.duration || 0);
+                const loadStart = Number(data.frag?.stats?.loading?.start || 0);
+                const loadEnd = Number(data.frag?.stats?.loading?.end || 0);
+                const loadMs = loadEnd > loadStart ? loadEnd - loadStart : 0;
+                const nextBitrateKbps =
+                  totalBytes > 0 && duration > 0 ? (totalBytes * 8) / 1000 / duration : null;
+                const nextBandwidthBps =
+                  totalBytes > 0 && loadMs > 0 ? (totalBytes * 1000) / loadMs : null;
+                hlsStatsRef.current = {
+                  bitrateKbps: nextBitrateKbps ?? hlsStatsRef.current.bitrateKbps,
+                  bandwidthBps: nextBandwidthBps ?? hlsStatsRef.current.bandwidthBps,
+                };
+              });
               hls.on(Hls.Events.ERROR, (_evt, data) => {
                 if (data.fatal && !disposed) {
                   setPlaybackError('HLS 串流載入失敗（原生引擎），可嘗試重新檢測或切換引擎。');
@@ -298,9 +406,137 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     };
   }, [target, session, activeEngine]);
 
+  // 每秒取樣即時解碼位元率、幀率、掉幀與緩衝秒數
+  useEffect(() => {
+    if (!target || !session?.playable || playbackError) return;
+
+    const timer = window.setInterval(() => {
+      const videoEl = (
+        activeEngine === 'xgplayer'
+          ? xgContainerRef.current?.querySelector('video')
+          : nativeVideoRef.current
+      ) as ChromiumVideoElement | null;
+      if (!videoEl) return;
+
+      const now = performance.now();
+      const bufferAheadSec = getBufferAheadSec(videoEl);
+      const quality =
+        typeof videoEl.getVideoPlaybackQuality === 'function'
+          ? videoEl.getVideoPlaybackQuality()
+          : null;
+      const totalFrames = quality ? quality.totalVideoFrames : null;
+      const droppedFrames = quality ? quality.droppedVideoFrames : null;
+
+      const videoBytes =
+        typeof videoEl.webkitVideoDecodedByteCount === 'number'
+          ? videoEl.webkitVideoDecodedByteCount
+          : null;
+      const audioBytes =
+        typeof videoEl.webkitAudioDecodedByteCount === 'number'
+          ? videoEl.webkitAudioDecodedByteCount
+          : 0;
+      const decodedBytes = videoBytes !== null ? videoBytes + audioBytes : null;
+
+      const prev = sampleRef.current;
+      let nextDecodedBitrateKbps: number | null = null;
+      let nextLiveFps: number | null = null;
+
+      if (prev.videoEl !== videoEl) {
+        sampleRef.current = { ts: now, bytes: decodedBytes, frames: totalFrames, videoEl };
+      } else {
+        const dtSec = (now - prev.ts) / 1000;
+        if (dtSec >= 0.4) {
+          if (decodedBytes !== null && prev.bytes !== null && decodedBytes > prev.bytes) {
+            nextDecodedBitrateKbps = ((decodedBytes - prev.bytes) * 8) / 1000 / dtSec;
+          }
+          if (totalFrames !== null && prev.frames !== null && totalFrames > prev.frames) {
+            nextLiveFps = (totalFrames - prev.frames) / dtSec;
+          }
+          sampleRef.current = { ts: now, bytes: decodedBytes, frames: totalFrames, videoEl };
+        }
+      }
+
+      const hlsBitrate = hlsStatsRef.current.bitrateKbps;
+      const hlsBandwidth = hlsStatsRef.current.bandwidthBps;
+      const paused = videoEl.paused;
+
+      setLiveStats((old) => {
+        let bitrateKbps = old?.bitrateKbps ?? null;
+        let bitrateSource: LivePlaybackStats['bitrateSource'] = old?.bitrateSource ?? null;
+
+        if (nextDecodedBitrateKbps !== null && nextDecodedBitrateKbps > 0) {
+          bitrateKbps = nextDecodedBitrateKbps;
+          bitrateSource = 'decoded';
+        } else if (bitrateSource !== 'decoded' && hlsBitrate !== null && hlsBitrate > 0) {
+          bitrateKbps = hlsBitrate;
+          bitrateSource = 'hls';
+        } else if (paused && old?.bitrateKbps) {
+          bitrateKbps = old.bitrateKbps;
+        }
+
+        const liveFps =
+          nextLiveFps !== null && nextLiveFps > 0 ? nextLiveFps : old?.liveFps ?? null;
+
+        return {
+          bitrateKbps,
+          bitrateSource,
+          hlsBandwidthBps: hlsBandwidth ?? old?.hlsBandwidthBps ?? null,
+          liveFps,
+          totalFrames,
+          droppedFrames,
+          bufferAheadSec,
+          renderWidth: videoEl.videoWidth > 0 ? videoEl.videoWidth : old?.renderWidth ?? null,
+          renderHeight: videoEl.videoHeight > 0 ? videoEl.videoHeight : old?.renderHeight ?? null,
+          paused,
+        };
+      });
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [target, session?.playable, playbackError, activeEngine]);
+
   if (!target) return null;
 
-  const codecSummary = buildCodecSummary(session?.stream_info);
+  const streamInfo = session?.stream_info;
+  const codecSummary = buildCodecSummary(streamInfo);
+  const pillBitrate = formatBitrate(liveStats?.bitrateKbps ?? streamInfo?.bitrate_kbps);
+  const pillFps = formatFps(liveStats?.liveFps ?? streamInfo?.fps);
+  const bufferAheadLabel = `${Math.round(liveStats?.bufferAheadSec ?? 0)}s`;
+  const droppedCount = liveStats?.droppedFrames ?? 0;
+  const totalCount = liveStats?.totalFrames ?? null;
+  const dropRatio =
+    totalCount && totalCount > 0 ? `${((droppedCount / totalCount) * 100).toFixed(2)}%` : null;
+  const sourceResolution =
+    streamInfo?.width && streamInfo?.height ? `${streamInfo.width}×${streamInfo.height}` : '-';
+  const renderResolution =
+    liveStats?.renderWidth && liveStats?.renderHeight
+      ? `${liveStats.renderWidth}×${liveStats.renderHeight}`
+      : '-';
+  const videoCodecDetail =
+    [streamInfo?.video_codec?.toUpperCase(), streamInfo?.video_profile, streamInfo?.pix_fmt]
+      .filter(Boolean)
+      .join(' · ') || '-';
+  const audioCodecDetail =
+    [
+      streamInfo?.audio_codec?.toUpperCase(),
+      streamInfo?.audio_channels ? formatChannels(streamInfo.audio_channels) : null,
+      streamInfo?.audio_sample_rate ? formatSampleRate(streamInfo.audio_sample_rate) : null,
+    ]
+      .filter(Boolean)
+      .join(' · ') || '-';
+  const containerDetail =
+    [
+      streamInfo?.container_format ? streamInfo.container_format.split(',')[0].toUpperCase() : null,
+      streamInfo?.size_bytes ? formatBytes(streamInfo.size_bytes) : null,
+    ]
+      .filter(Boolean)
+      .join(' · ') || '-';
+  const liveBitrateTag =
+    liveStats?.bitrateSource === 'decoded'
+      ? '解碼'
+      : liveStats?.bitrateSource === 'hls'
+        ? 'HLS'
+        : null;
   const strategy = session?.strategy;
   const strategyTone =
     strategy === 'direct'
@@ -360,6 +596,28 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <span className="hidden rounded-theme-pill bg-subtle px-2 py-0.5 font-mono text-[10px] text-ink-muted dark:bg-subtle dark:text-ink-muted sm:inline-block">
                 {codecSummary}
               </span>
+            )}
+            {session?.playable && !playbackError && (
+              <button
+                type="button"
+                onClick={() => setShowStats((prev) => !prev)}
+                aria-pressed={showStats}
+                aria-label={showStats ? '隱藏詳細串流統計' : '顯示詳細串流統計'}
+                title="點擊切換詳細播放統計（Stats for Nerds）"
+                className={`hidden shrink-0 items-center gap-1.5 rounded-theme-pill border px-2 py-0.5 font-mono text-[10px] tabular-nums transition-colors sm:inline-flex ${
+                  showStats
+                    ? 'border-accent/50 bg-accent-soft text-accent dark:border-accent/50 dark:bg-accent-soft dark:text-accent'
+                    : 'border-hairline/70 bg-subtle text-ink-muted hover:border-accent/40 hover:text-ink dark:border-hairline/70 dark:bg-subtle dark:text-ink-muted'
+                }`}
+              >
+                <Activity className="h-3 w-3 shrink-0" />
+                <span>
+                  {pillBitrate} · {pillFps} · 緩衝 {bufferAheadLabel}
+                  {droppedCount > 0 && (
+                    <span className="text-danger dark:text-danger"> · 掉幀 {droppedCount}</span>
+                  )}
+                </span>
+              </button>
             )}
           </div>
 
@@ -453,7 +711,71 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
           )}
 
           {!loading && session?.playable && !playbackError && (
-            <div className="w-full overflow-hidden rounded-theme-media border border-hairline bg-canvas dark:border-hairline dark:bg-canvas">
+            <div className="relative w-full overflow-hidden rounded-theme-media border border-hairline bg-canvas dark:border-hairline dark:bg-canvas">
+              {showStats && (
+                <div
+                  role="region"
+                  aria-label="詳細串流統計"
+                  className="absolute left-3 top-3 z-20 w-[min(calc(100%-1.5rem),368px)] rounded-2xl border border-hairline/80 bg-surface/85 p-3.5 text-ink shadow-xl backdrop-blur-md dark:border-hairline/80 dark:bg-surface/85 dark:text-ink sm:left-4 sm:top-4"
+                >
+                  <div className="mb-2 flex items-center justify-between gap-2 border-b border-hairline/60 pb-1.5 dark:border-hairline/60">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-ink dark:text-ink">
+                      <Activity className="h-3.5 w-3.5 text-accent dark:text-accent" />
+                      <span>詳細串流統計</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowStats(false)}
+                      aria-label="關閉詳細串流統計"
+                      className="flex h-5 w-5 items-center justify-center rounded-full text-ink-muted hover:bg-subtle hover:text-ink dark:text-ink-muted dark:hover:bg-subtle dark:hover:text-ink"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono text-[10.5px] leading-relaxed tabular-nums">
+                    <dt className="text-ink-muted dark:text-ink-muted">即時 / 來源碼率</dt>
+                    <dd className="truncate text-right text-ink dark:text-ink">
+                      {formatBitrate(liveStats?.bitrateKbps)}
+                      {liveBitrateTag ? ` (${liveBitrateTag})` : ''} /{' '}
+                      {formatBitrate(streamInfo?.bitrate_kbps)}
+                    </dd>
+                    <dt className="text-ink-muted dark:text-ink-muted">即時 / 來源幀率</dt>
+                    <dd className="truncate text-right text-ink dark:text-ink">
+                      {formatFps(liveStats?.liveFps)} / {formatFps(streamInfo?.fps)}
+                    </dd>
+                    <dt className="text-ink-muted dark:text-ink-muted">掉幀 / 總幀數</dt>
+                    <dd
+                      className={`truncate text-right ${
+                        droppedCount > 0 ? 'text-danger dark:text-danger' : 'text-ink dark:text-ink'
+                      }`}
+                    >
+                      {formatNumber(droppedCount)} /{' '}
+                      {totalCount !== null ? formatNumber(totalCount) : '-'}
+                      {dropRatio ? ` (${dropRatio})` : ''}
+                    </dd>
+                    <dt className="text-ink-muted dark:text-ink-muted">緩衝 / HLS 頻寬</dt>
+                    <dd className="truncate text-right text-ink dark:text-ink">
+                      {(liveStats?.bufferAheadSec ?? 0).toFixed(1)}s /{' '}
+                      {formatBandwidthMBs(liveStats?.hlsBandwidthBps)}
+                    </dd>
+                    <dt className="text-ink-muted dark:text-ink-muted">原始 / 播放解析度</dt>
+                    <dd className="truncate text-right text-ink dark:text-ink">
+                      {sourceResolution} / {renderResolution}
+                    </dd>
+                    <dt className="text-ink-muted dark:text-ink-muted">視訊編碼</dt>
+                    <dd className="truncate text-right text-ink dark:text-ink">{videoCodecDetail}</dd>
+                    <dt className="text-ink-muted dark:text-ink-muted">音訊編碼</dt>
+                    <dd className="truncate text-right text-ink dark:text-ink">{audioCodecDetail}</dd>
+                    <dt className="text-ink-muted dark:text-ink-muted">容器 / 檔案大小</dt>
+                    <dd className="truncate text-right text-ink dark:text-ink">{containerDetail}</dd>
+                    <dt className="text-ink-muted dark:text-ink-muted">串流 / 引擎 / 快取</dt>
+                    <dd className="truncate text-right text-ink dark:text-ink">
+                      {session.mode_label} · {activeEngine === 'xgplayer' ? '西瓜' : '原生'} ·{' '}
+                      {session.cache_hit ? '命中' : '新建'}
+                    </dd>
+                  </dl>
+                </div>
+              )}
               {activeEngine === 'xgplayer' ? (
                 <div ref={xgContainerRef} className="w-full" />
               ) : (
@@ -475,7 +797,26 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               引擎：{activeEngine === 'xgplayer' ? '西瓜 (xgplayer)' : '原生 (hls.js)'}
               {session.cache_hit ? ' · 已命中編碼快取' : ' · 已建立編碼快取'}
             </span>
-            {codecSummary && <span className="font-mono sm:hidden">{codecSummary}</span>}
+            <div className="flex flex-wrap items-center gap-2 sm:hidden">
+              {codecSummary && <span className="font-mono">{codecSummary}</span>}
+              {!playbackError && (
+                <button
+                  type="button"
+                  onClick={() => setShowStats((prev) => !prev)}
+                  aria-pressed={showStats}
+                  className={`inline-flex items-center gap-1 rounded-theme-pill border px-2 py-0.5 font-mono text-[10px] tabular-nums transition-colors ${
+                    showStats
+                      ? 'border-accent/50 bg-accent-soft text-accent dark:border-accent/50 dark:bg-accent-soft dark:text-accent'
+                      : 'border-hairline bg-subtle text-ink-muted dark:border-hairline dark:bg-subtle dark:text-ink-muted'
+                  }`}
+                >
+                  <Activity className="h-3 w-3 shrink-0" />
+                  <span>
+                    {pillBitrate} · {pillFps}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>
