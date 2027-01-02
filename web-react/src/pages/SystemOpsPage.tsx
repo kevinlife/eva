@@ -269,59 +269,6 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
                   mv.db 大小：{formatBytes(overview?.db_size_bytes)} · SQLite WAL + FTS5 Trigram
                 </p>
               </div>
-
-              {!readonlyMode && (
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span
-                    title={
-                      overview?.last_backup
-                        ? `${overview.last_backup.filename} · ${formatBytes(overview.last_backup.size_bytes)}`
-                        : '尚未建立備份檔案'
-                    }
-                    className="inline-flex items-center gap-1.5 font-mono text-[11px] text-ink-muted dark:text-ink-muted"
-                  >
-                    <Clock className="h-3.5 w-3.5" />
-                    <span>
-                      上次備份：{overview?.last_backup ? overview.last_backup.created_at : '尚未備份'}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    disabled={translatingSeries}
-                    onClick={handleTranslateSeries}
-                    title="掃描並透過免費翻譯端點補齊尚未翻譯的新系列（不覆蓋既有譯文）"
-                    className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill border border-hairline bg-subtle px-4 py-2 text-xs font-semibold text-ink shadow-theme-btn hover:border-accent/60 disabled:opacity-50 dark:border-hairline dark:bg-subtle dark:text-ink"
-                  >
-                    {translatingSeries ? (
-                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Languages className="h-3.5 w-3.5 text-accent dark:text-accent" />
-                    )}
-                    <span>
-                      {translatingSeries
-                        ? '翻譯補齊中…'
-                        : `補齊未翻譯系列${
-                            (overview?.counts.untranslated_series ?? 0) > 0
-                              ? ` (${overview?.counts.untranslated_series})`
-                              : ''
-                          }`}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={backingUp}
-                    onClick={handleBackup}
-                    className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill border border-hairline bg-subtle px-4 py-2 text-xs font-semibold text-ink shadow-theme-btn hover:border-stock disabled:opacity-50 dark:border-hairline dark:bg-subtle dark:text-ink"
-                  >
-                    {backingUp ? (
-                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Download className="h-3.5 w-3.5 text-stock dark:text-stock" />
-                    )}
-                    <span>{backingUp ? '備份中…' : '線上備份'}</span>
-                  </button>
-                </div>
-              )}
             </div>
 
             {/* 核心計數矩陣 */}
@@ -352,51 +299,132 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
               </div>
             )}
 
-            {/* 線上播放器引擎設定（僅非唯讀模式顯示；設定保存於本裝置瀏覽器） */}
-            {!readonlyMode && onChangePlayerEngine && (
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-theme-input border border-hairline bg-subtle/45 px-4 py-3 text-xs dark:border-hairline dark:bg-subtle/45">
-                <div className="flex items-center gap-2">
-                  <Play className="h-4 w-4 text-accent dark:text-accent" />
-                  <div>
-                    <div className="font-semibold text-ink dark:text-ink">線上播放器引擎</div>
-                    <div className="text-[11px] text-ink-muted dark:text-ink-muted">
-                      預設西瓜播放器（行動端／Pixel Fold 手勢佳）；僅套用於本裝置瀏覽器。
+            {/* 維運偏好與快速操作列（僅非唯讀模式顯示） */}
+            {!readonlyMode && (
+              <div className="mt-4 space-y-2.5">
+                {onChangePlayerEngine && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-theme-input border border-hairline bg-subtle/45 px-4 py-3 text-xs dark:border-hairline dark:bg-subtle/45">
+                    <div className="flex items-center gap-2">
+                      <Play className="h-4 w-4 shrink-0 text-accent dark:text-accent" />
+                      <div>
+                        <div className="font-semibold text-ink dark:text-ink">線上播放器引擎</div>
+                        <div className="text-[11px] text-ink-muted dark:text-ink-muted">
+                          預設西瓜播放器（行動端／Pixel Fold 手勢佳）；僅套用於本裝置瀏覽器。
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      role="group"
+                      aria-label="線上播放器引擎選擇"
+                      className="flex items-center rounded-theme-pill border border-hairline bg-surface p-0.5 dark:border-hairline dark:bg-surface"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onChangePlayerEngine('xgplayer');
+                          onNotify('已切換為西瓜播放器（xgplayer）', 'success');
+                        }}
+                        className={`tactile-press rounded-theme-pill px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                          playerEngine === 'xgplayer'
+                            ? 'bg-accent text-white shadow-theme-btn dark:bg-accent dark:text-canvas'
+                            : 'text-ink-muted hover:text-ink dark:text-ink-muted dark:hover:text-ink'
+                        }`}
+                      >
+                        西瓜 (xgplayer)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onChangePlayerEngine('native');
+                          onNotify('已切換為原生播放器（hls.js）', 'success');
+                        }}
+                        className={`tactile-press rounded-theme-pill px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                          playerEngine === 'native'
+                            ? 'bg-accent text-white shadow-theme-btn dark:bg-accent dark:text-canvas'
+                            : 'text-ink-muted hover:text-ink dark:text-ink-muted dark:hover:text-ink'
+                        }`}
+                      >
+                        原生 (hls.js)
+                      </button>
                     </div>
                   </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-theme-input border border-hairline bg-subtle/45 px-4 py-3 text-xs dark:border-hairline dark:bg-subtle/45">
+                  <div className="flex items-center gap-2">
+                    <Languages className="h-4 w-4 shrink-0 text-accent dark:text-accent" />
+                    <div>
+                      <div className="font-semibold text-ink dark:text-ink">系列繁體中文對照</div>
+                      <div className="text-[11px] text-ink-muted dark:text-ink-muted">
+                        {(overview?.counts.untranslated_series ?? 0) > 0
+                          ? `目前尚有 ${overview?.counts.untranslated_series} 個新系列待翻譯；透過免費端點補齊（不覆蓋人工譯文）。`
+                          : '目前所有系列皆已有繁體中文對照（不覆蓋既有譯文）。'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={translatingSeries}
+                    onClick={handleTranslateSeries}
+                    title="掃描並透過免費翻譯端點補齊尚未翻譯的新系列（不覆蓋既有譯文）"
+                    className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill border border-hairline bg-surface px-4 py-1.5 text-xs font-semibold text-ink shadow-theme-btn hover:border-accent/60 disabled:opacity-50 dark:border-hairline dark:bg-surface dark:text-ink"
+                  >
+                    {translatingSeries ? (
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Languages className="h-3.5 w-3.5 text-accent dark:text-accent" />
+                    )}
+                    <span>
+                      {translatingSeries
+                        ? '翻譯補齊中…'
+                        : `補齊未翻譯系列${
+                            (overview?.counts.untranslated_series ?? 0) > 0
+                              ? ` (${overview?.counts.untranslated_series})`
+                              : ''
+                          }`}
+                    </span>
+                  </button>
                 </div>
 
-                <div
-                  role="group"
-                  aria-label="線上播放器引擎選擇"
-                  className="flex items-center rounded-theme-pill border border-hairline bg-surface p-0.5 dark:border-hairline dark:bg-surface"
-                >
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-theme-input border border-hairline bg-subtle/45 px-4 py-3 text-xs dark:border-hairline dark:bg-subtle/45">
+                  <div className="flex items-center gap-2">
+                    <Download className="h-4 w-4 shrink-0 text-stock dark:text-stock" />
+                    <div>
+                      <div className="font-semibold text-ink dark:text-ink">資料庫線上備份</div>
+                      <div
+                        title={
+                          overview?.last_backup
+                            ? `${overview.last_backup.filename} · ${formatBytes(overview.last_backup.size_bytes)}`
+                            : '尚未建立備份檔案'
+                        }
+                        className="text-[11px] text-ink-muted dark:text-ink-muted"
+                      >
+                        {overview?.last_backup ? (
+                          <span className="font-mono">
+                            上次備份：{overview.last_backup.created_at}（
+                            {formatBytes(overview.last_backup.size_bytes)}）
+                          </span>
+                        ) : (
+                          '尚未建立備份檔案；採 SQLite WAL 熱備份不中斷服務。'
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => {
-                      onChangePlayerEngine('xgplayer');
-                      onNotify('已切換為西瓜播放器（xgplayer）', 'success');
-                    }}
-                    className={`tactile-press rounded-theme-pill px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                      playerEngine === 'xgplayer'
-                        ? 'bg-accent text-white shadow-theme-btn dark:bg-accent dark:text-canvas'
-                        : 'text-ink-muted hover:text-ink dark:text-ink-muted dark:hover:text-ink'
-                    }`}
+                    disabled={backingUp}
+                    onClick={handleBackup}
+                    className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill border border-hairline bg-surface px-4 py-1.5 text-xs font-semibold text-ink shadow-theme-btn hover:border-stock disabled:opacity-50 dark:border-hairline dark:bg-surface dark:text-ink"
                   >
-                    西瓜 (xgplayer)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onChangePlayerEngine('native');
-                      onNotify('已切換為原生播放器（hls.js）', 'success');
-                    }}
-                    className={`tactile-press rounded-theme-pill px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                      playerEngine === 'native'
-                        ? 'bg-accent text-white shadow-theme-btn dark:bg-accent dark:text-canvas'
-                        : 'text-ink-muted hover:text-ink dark:text-ink-muted dark:hover:text-ink'
-                    }`}
-                  >
-                    原生 (hls.js)
+                    {backingUp ? (
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5 text-stock dark:text-stock" />
+                    )}
+                    <span>{backingUp ? '備份中…' : '線上備份'}</span>
                   </button>
                 </div>
               </div>
