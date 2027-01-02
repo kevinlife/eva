@@ -31,8 +31,20 @@ from eva.core.normalizer import (
     compute_coded_target_dir,
     normalize_code,
 )
-from eva.core.path_resolver import PathResolver, normalize_relpath
+from eva.core.path_resolver import (
+    PathResolver,
+    derive_container_mount_prefix,
+    is_storage_root_mounted,
+    normalize_relpath,
+    resolve_runtime_root_path,
+)
 from eva.core.settings import EvaSettings, load_settings
+from eva.services.intake import (
+    TransferJobManager,
+    get_transfer_job as _get_transfer_job,
+    list_transfer_jobs as _list_transfer_jobs,
+    preview_video_intake,
+)
 from eva.services.thumbs import (
     build_thumb_cache_path,
     clamp_thumb_width,
@@ -64,6 +76,7 @@ class EvaService:
         self._scan_started_at: str | None = None
         self._scan_last_result: dict[str, Any] | None = None
         self._scan_last_error: str | None = None
+        self.transfer_jobs = TransferJobManager(self.settings, readonly=self.readonly)
 
     def _require_writable(self) -> None:
         if self.readonly:
@@ -174,13 +187,26 @@ class EvaService:
                 ORDER BY r.is_active DESC, r.is_legacy ASC, r.root_id ASC
                 """
             ).fetchall()
+            jcd_db_path = next(
+                (str(r["nas_linux_path"]) for r in roots_rows if str(r["root_code"]).upper() == "JCD_AVS"),
+                None,
+            )
+            mount_prefix_map = derive_container_mount_prefix(jcd_db_path, self.settings.avs_root)
             storage_roots = []
             for r in roots_rows:
                 d = dict(r)
-                try:
-                    d["mounted"] = Path(str(r["nas_linux_path"])).is_dir()
-                except Exception:
-                    d["mounted"] = False
+                runtime_path = resolve_runtime_root_path(
+                    str(r["root_code"]),
+                    str(r["nas_linux_path"]),
+                    avs_root=self.settings.avs_root,
+                    cover_dir=self.settings.cover_dir,
+                    extra_roots=self.settings.extra_roots,
+                    mount_prefix_map=mount_prefix_map,
+                )
+                d["mounted"] = is_storage_root_mounted(
+                    runtime_path,
+                    expected_files=int(r["present_files"] or 0),
+                )
                 storage_roots.append(d)
 
             recent_runs = [
@@ -1638,6 +1664,64 @@ class EvaService:
             magnet_uri=uri,
             code=code,
         )
+
+    # ------------------------------------------------------------------
+    # Aria2 入庫預覽、背景 FIFO 搬移佇列與 transfer_jobs 永久紀錄
+    # ------------------------------------------------------------------
+    def preview_intake(self, video_id: int) -> dict[str, Any]:
+        self._require_writable()
+        conn = self._connect(read_only=True)
+        try:
+            return preview_video_intake(conn, self.settings, int(video_id))
+        finally:
+            conn.close()
+
+    def submit_intake(
+        self,
+        video_id: int,
+        *,
+        source_rel_paths: list[str],
+        cleanup_source: bool = True,
+        sync: bool = False,
+    ) -> dict[str, Any]:
+        self._require_writable()
+        return self.transfer_jobs.submit_intake(
+            int(video_id),
+            source_rel_paths,
+            cleanup_source=bool(cleanup_source),
+            sync=bool(sync),
+        )
+
+    def list_transfer_jobs(
+        self,
+        *,
+        q: str = "",
+        status: str = "all",
+        target_root: str = "",
+        page: int = 1,
+        page_size: int = 20,
+    ) -> dict[str, Any]:
+        self._require_writable()
+        conn = self._connect(read_only=True)
+        try:
+            return _list_transfer_jobs(
+                conn,
+                q=q,
+                status=status,
+                target_root=target_root,
+                page=page,
+                page_size=page_size,
+            )
+        finally:
+            conn.close()
+
+    def get_transfer_job(self, job_id: int) -> dict[str, Any] | None:
+        self._require_writable()
+        conn = self._connect(read_only=True)
+        try:
+            return _get_transfer_job(conn, int(job_id))
+        finally:
+            conn.close()
 
     def create_backup(self) -> dict[str, Any]:
         self._require_writable()

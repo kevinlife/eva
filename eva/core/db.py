@@ -141,6 +141,69 @@ def ensure_storage_roots(conn: sqlite3.Connection, settings: EvaSettings) -> dic
     }
 
 
+def ensure_transfer_jobs_table(conn: sqlite3.Connection) -> None:
+    """建立永久留存的搬移任務紀錄表（transfer_jobs）與查詢索引。"""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS transfer_jobs (
+            job_id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            job_type          TEXT NOT NULL DEFAULT 'intake',
+            video_id          INTEGER REFERENCES videos(video_id) ON DELETE SET NULL,
+            canonical_code    TEXT NOT NULL,
+            source_paths_json TEXT NOT NULL,
+            target_root_code  TEXT NOT NULL,
+            target_dir_rel    TEXT NOT NULL,
+            cleanup_source    INTEGER NOT NULL DEFAULT 1 CHECK (cleanup_source IN (0, 1)),
+            status            TEXT NOT NULL
+                              CHECK (status IN ('queued', 'running', 'completed', 'failed', 'interrupted')),
+            phase             TEXT,
+            total_files       INTEGER NOT NULL DEFAULT 0,
+            completed_files   INTEGER NOT NULL DEFAULT 0,
+            total_bytes       INTEGER NOT NULL DEFAULT 0,
+            transferred_bytes INTEGER NOT NULL DEFAULT 0,
+            current_file      TEXT,
+            speed_mbps        REAL,
+            duration_sec      REAL,
+            cover_action      TEXT,
+            result_summary    TEXT,
+            error_message     TEXT,
+            files_detail_json TEXT,
+            created_at        TEXT NOT NULL,
+            started_at        TEXT,
+            finished_at       TEXT
+        )
+        """
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_transfer_jobs_status_created ON transfer_jobs(status, created_at DESC)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_transfer_jobs_code ON transfer_jobs(canonical_code)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_transfer_jobs_video_id ON transfer_jobs(video_id)"
+    )
+    conn.commit()
+
+
+def mark_stale_transfer_jobs_interrupted(conn: sqlite3.Connection, now_str: str) -> int:
+    """啟動時將上次服務重啟遺留的 queued / running 任務標記為 interrupted，防止永遠卡死。"""
+    ensure_transfer_jobs_table(conn)
+    cur = conn.execute(
+        """
+        UPDATE transfer_jobs
+        SET status = 'interrupted',
+            phase = '已中斷',
+            finished_at = ?,
+            error_message = COALESCE(error_message, '服務重啟中斷，請確認檔案狀態後重新入庫')
+        WHERE status IN ('queued', 'running')
+        """,
+        (now_str,),
+    )
+    conn.commit()
+    return int(cur.rowcount or 0)
+
+
 def sync_video_fts(conn: sqlite3.Connection, video_id: int) -> None:
     """增量同步單筆作品至 videos_fts（已合併之舊 video_id 會被移除）。"""
     conn.execute("DELETE FROM videos_fts WHERE video_id = ?", (video_id,))

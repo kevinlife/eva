@@ -41,6 +41,7 @@ export interface CatalogPageProps {
   readonly onOpenVideo: (videoId: number) => void;
   readonly onSaveMetadata: (payload: VideoPatchPayload) => Promise<void>;
   readonly onOpenPromote: (videoId: number) => void;
+  readonly onOpenIntake?: (videoId: number) => void;
   readonly onCopyText: (text: string, label: string) => void;
   readonly onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }
@@ -66,6 +67,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   onOpenVideo,
   onSaveMetadata,
   onOpenPromote,
+  onOpenIntake,
   onCopyText,
   onNotify,
 }) => {
@@ -219,6 +221,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   onCopyText={onCopyText}
                   onSaveMetadata={onSaveMetadata}
                   onOpenPromote={onOpenPromote}
+                  onOpenIntake={onOpenIntake}
                   onNotify={onNotify}
                 />
               </div>

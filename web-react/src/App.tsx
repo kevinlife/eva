@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from
 import { fetchHealth, fetchOverviewStats } from './api/client';
 import AmbientOrb from './components/AmbientOrb';
 import DetailDrawer from './components/DetailDrawer';
+import IntakeModal from './components/IntakeModal';
 import MobileBottomDock from './components/MobileBottomDock';
 import PromoteModal from './components/PromoteModal';
 import ScanModal from './components/ScanModal';
@@ -35,6 +36,7 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
   const [readonlyMode, setReadonlyMode] = useState(false);
   const [scanModalOpen, setScanModalOpen] = useState(false);
   const [promoteVideoId, setPromoteVideoId] = useState<number | null>(null);
+  const [intakeVideoId, setIntakeVideoId] = useState<number | null>(null);
   const [triageVersion, setTriageVersion] = useState(0);
 
   const loadOverview = useCallback(() => {
@@ -84,6 +86,21 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
       search.refresh();
       loadOverview();
       detailState.openVideo(targetVideoId);
+    },
+    [pushToast, search, loadOverview, detailState]
+  );
+
+  const handleIntakeCompleted = useCallback(
+    (job: { readonly video_id: number | null; readonly canonical_code: string; readonly result_summary: string | null }) => {
+      pushToast(
+        job.result_summary || `已完成入庫：${job.canonical_code}`,
+        'success'
+      );
+      search.refresh();
+      loadOverview();
+      if (job.video_id !== null && detailState.selectedId === job.video_id) {
+        detailState.openVideo(job.video_id);
+      }
     },
     [pushToast, search, loadOverview, detailState]
   );
@@ -145,6 +162,7 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
                 onOpenVideo={detailState.openVideo}
                 onSaveMetadata={handleSaveMetadata}
                 onOpenPromote={setPromoteVideoId}
+                onOpenIntake={setIntakeVideoId}
                 onCopyText={copyText}
                 onNotify={pushToast}
               />
@@ -207,6 +225,7 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
         onCopyText={copyText}
         onSaveMetadata={handleSaveMetadata}
         onOpenPromote={setPromoteVideoId}
+        onOpenIntake={setIntakeVideoId}
         onNotify={pushToast}
       />
 
@@ -216,6 +235,13 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
             videoId={promoteVideoId}
             onClose={() => setPromoteVideoId(null)}
             onPromoted={handlePromoted}
+          />
+
+          <IntakeModal
+            videoId={intakeVideoId}
+            onClose={() => setIntakeVideoId(null)}
+            onCompleted={handleIntakeCompleted}
+            onGoToJobs={() => navigate('/ops?tab=jobs')}
           />
 
           <ScanModal

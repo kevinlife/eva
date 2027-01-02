@@ -7,6 +7,7 @@ import {
   Download,
   Edit3,
   ExternalLink,
+  FolderInput,
   HardDrive,
   History,
   Lock,
@@ -51,6 +52,7 @@ export interface DetailInspectorProps {
   readonly onCopyText: (text: string, label: string) => void;
   readonly onSaveMetadata: (payload: VideoPatchPayload) => Promise<void>;
   readonly onOpenPromote?: (videoId: number) => void;
+  readonly onOpenIntake?: (videoId: number) => void;
   readonly onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }
 
@@ -67,6 +69,7 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
   onCopyText,
   onSaveMetadata,
   onOpenPromote,
+  onOpenIntake,
   onNotify,
 }) => {
   const [editing, setEditing] = useState(false);
@@ -265,6 +268,16 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
             >
               <Sparkles className="h-3.5 w-3.5" />
               <span>轉正番號</span>
+            </button>
+          )}
+          {!readonlyMode && video.code_status === 'coded' && onOpenIntake && (
+            <button
+              type="button"
+              onClick={() => onOpenIntake(video.video_id)}
+              className="tactile-press inline-flex items-center gap-1 rounded-theme-pill border border-stock/45 bg-stock-soft px-2.5 py-1 text-xs font-semibold text-stock shadow-theme-btn hover:bg-stock/20 dark:border-stock/45 dark:bg-stock-soft dark:text-stock"
+            >
+              <FolderInput className="h-3.5 w-3.5" />
+              <span>入庫</span>
             </button>
           )}
           {!readonlyMode && (

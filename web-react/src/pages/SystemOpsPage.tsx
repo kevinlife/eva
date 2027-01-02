@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Database,
   Download,
+  FolderInput,
   FolderSearch,
   HardDrive,
   RefreshCw,
@@ -12,13 +13,14 @@ import {
   Wrench,
   XCircle,
 } from 'lucide-react';
-import { fetchTopActors, triggerDbBackup } from '../api/client';
+import { fetchTopActors, fetchTransferJobs, triggerDbBackup } from '../api/client';
+import TransferJobsPanel from '../components/TransferJobsPanel';
 import { formatBytes, formatNumber } from '../data/mockData';
 import type { OverviewStatsResponse, PathMode, TopActorItem } from '../types/eva';
 import LocationLookupPage from './LocationLookupPage';
 import TriagePage from './TriagePage';
 
-type OpsTab = 'overview' | 'lookup' | 'triage';
+type OpsTab = 'overview' | 'lookup' | 'triage' | 'jobs';
 
 export interface SystemOpsPageProps {
   readonly overview: OverviewStatsResponse | null;
@@ -51,6 +53,7 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
   const [searchParams, setSearchParams] = useSearchParams();
   const [backingUp, setBackingUp] = useState(false);
   const [topActors, setTopActors] = useState<readonly TopActorItem[]>([]);
+  const [activeJobCount, setActiveJobCount] = useState(0);
 
   const rawTab = (searchParams.get('tab') || 'overview').toLowerCase();
   const activeTab: OpsTab =
@@ -58,7 +61,9 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
       ? 'lookup'
       : rawTab === 'triage' && !readonlyMode
         ? 'triage'
-        : 'overview';
+        : rawTab === 'jobs' && !readonlyMode
+          ? 'jobs'
+          : 'overview';
 
   const handleSelectTab = (tab: OpsTab) => {
     const next = new URLSearchParams(searchParams);
@@ -77,6 +82,13 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
       .then((res) => setTopActors(res.items))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (readonlyMode) return;
+    fetchTransferJobs({ status: 'active', page: 1, page_size: 1 })
+      .then((res) => setActiveJobCount(res.active_count))
+      .catch(() => {});
+  }, [readonlyMode, activeTab]);
 
   const handleBackup = async () => {
     setBackingUp(true);
@@ -112,6 +124,11 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
             label: '待識別轉正',
             icon: <Sparkles className="h-3.5 w-3.5" />,
           },
+          {
+            id: 'jobs' as OpsTab,
+            label: '搬移任務',
+            icon: <FolderInput className="h-3.5 w-3.5" />,
+          },
         ]
       : []),
   ];
@@ -135,6 +152,18 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
             >
               {tab.icon}
               <span>{tab.label}</span>
+              {tab.id === 'jobs' && activeJobCount > 0 && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-theme-pill px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                    active
+                      ? 'bg-surface/25 text-white dark:bg-canvas/25 dark:text-canvas'
+                      : 'bg-accent-soft text-accent dark:bg-accent-soft dark:text-accent'
+                  }`}
+                >
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-theme-pill bg-current" />
+                  {activeJobCount}
+                </span>
+              )}
             </button>
           );
         })}
@@ -154,6 +183,13 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
           onOpenVideo={onOpenVideo}
           onOpenPromote={onOpenPromote}
           onNotify={onNotify}
+        />
+      )}
+
+      {activeTab === 'jobs' && !readonlyMode && (
+        <TransferJobsPanel
+          onOpenVideo={onOpenVideo}
+          onActiveCountChange={setActiveJobCount}
         />
       )}
 

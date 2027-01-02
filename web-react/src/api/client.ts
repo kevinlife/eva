@@ -2,6 +2,7 @@ import type {
   DownloadSubmitPayload,
   DownloadSubmitResponse,
   HealthResponse,
+  IntakePreviewResponse,
   LocationLookupResponse,
   OverviewStatsResponse,
   PromotePreviewResponse,
@@ -9,6 +10,8 @@ import type {
   SearchQueryParams,
   SearchResponse,
   TopActorItem,
+  TransferJobItem,
+  TransferJobsListResponse,
   TriageStatus,
   VideoDetailResponse,
   VideoPatchPayload,
@@ -187,4 +190,38 @@ export function submitMagnetDownload(
     method: 'POST',
     body: JSON.stringify(payload),
   });
+}
+
+export function fetchIntakePreview(videoId: number): Promise<IntakePreviewResponse> {
+  return requestJson<IntakePreviewResponse>(`/api/videos/${videoId}/intake-preview`);
+}
+
+export function submitVideoIntake(
+  videoId: number,
+  payload: { readonly source_rel_paths: readonly string[]; readonly cleanup_source: boolean }
+): Promise<TransferJobItem> {
+  return requestJson<TransferJobItem>(`/api/videos/${videoId}/intake`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchTransferJobs(params?: {
+  readonly q?: string;
+  readonly status?: string;
+  readonly target_root?: string;
+  readonly page?: number;
+  readonly page_size?: number;
+}): Promise<TransferJobsListResponse> {
+  const qs = new URLSearchParams();
+  if (params?.q?.trim()) qs.set('q', params.q.trim());
+  if (params?.status && params.status !== 'all') qs.set('status', params.status);
+  if (params?.target_root && params.target_root !== 'all') qs.set('target_root', params.target_root);
+  qs.set('page', String(params?.page ?? 1));
+  qs.set('page_size', String(params?.page_size ?? 20));
+  return requestJson<TransferJobsListResponse>(`/api/jobs?${qs.toString()}`);
+}
+
+export function fetchTransferJob(jobId: number): Promise<TransferJobItem> {
+  return requestJson<TransferJobItem>(`/api/jobs/${jobId}`);
 }

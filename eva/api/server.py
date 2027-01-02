@@ -20,6 +20,9 @@ _VIDEO_ID_RE = re.compile(r"^/api/videos/(\d+)$")
 _MEDIA_THUMB_RE = re.compile(r"^/api/media/(\d+)/thumb$")
 _TRIAGE_PREVIEW_RE = re.compile(r"^/api/triage/(\d+)/promote-preview$")
 _TRIAGE_PROMOTE_RE = re.compile(r"^/api/triage/(\d+)/promote$")
+_VIDEO_INTAKE_PREVIEW_RE = re.compile(r"^/api/videos/(\d+)/intake-preview$")
+_VIDEO_INTAKE_RE = re.compile(r"^/api/videos/(\d+)/intake$")
+_JOB_ID_RE = re.compile(r"^/api/jobs/(\d+)$")
 
 
 def _qs_first(qs: dict[str, list[str]], key: str, default: str = "") -> str:
@@ -246,6 +249,32 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, srv.service.get_scanner_status())
                 return
 
+            m_iprev = _VIDEO_INTAKE_PREVIEW_RE.match(path)
+            if m_iprev:
+                res = srv.service.preview_intake(int(m_iprev.group(1)))
+                self._send_json(HTTPStatus.OK, res)
+                return
+
+            if path == "/api/jobs":
+                res = srv.service.list_transfer_jobs(
+                    q=_qs_first(qs, "q"),
+                    status=_qs_first(qs, "status", "all"),
+                    target_root=_qs_first(qs, "target_root"),
+                    page=_qs_int(qs, "page", 1),
+                    page_size=_qs_int(qs, "page_size", 20),
+                )
+                self._send_json(HTTPStatus.OK, res)
+                return
+
+            m_job = _JOB_ID_RE.match(path)
+            if m_job:
+                job = srv.service.get_transfer_job(int(m_job.group(1)))
+                if job is None:
+                    self._send_error_json(HTTPStatus.NOT_FOUND, "找不到指定的搬移任務")
+                    return
+                self._send_json(HTTPStatus.OK, job)
+                return
+
             if path.startswith("/api/"):
                 self._send_error_json(HTTPStatus.NOT_FOUND, f"未知 API 端點：{path}")
                 return
@@ -333,6 +362,21 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                 res = srv.service.collect_uncoded(
                     dry_run=bool(payload.get("dry_run", True)),
                     perform_disk_move=bool(payload.get("perform_disk_move", False)),
+                )
+                self._send_json(HTTPStatus.OK, res)
+                return
+
+            m_intake = _VIDEO_INTAKE_RE.match(path)
+            if m_intake:
+                payload = self._read_json_body()
+                raw_paths = payload.get("source_rel_paths")
+                if not isinstance(raw_paths, list):
+                    raise ValueError("source_rel_paths 必須為字串陣列")
+                res = srv.service.submit_intake(
+                    int(m_intake.group(1)),
+                    source_rel_paths=[str(p) for p in raw_paths],
+                    cleanup_source=bool(payload.get("cleanup_source", True)),
+                    sync=bool(payload.get("sync", False)),
                 )
                 self._send_json(HTTPStatus.OK, res)
                 return

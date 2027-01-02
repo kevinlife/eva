@@ -595,6 +595,63 @@ class TestWebAPI(unittest.TestCase):
         codes = [it["canonical_code"] for it in res["items"]]
         self.assertEqual(codes, ["REV-001"])
 
+    def test_storage_root_container_mount_mapping(self) -> None:
+        from eva.api.service import EvaService
+
+        cont_root = self.tmp_dir / "container_avs"
+        cont_avs = cont_root / "1000-0-85ffee02" / "AVS"
+        cont_fc2 = cont_root / "1000-0-85ffee02" / "FC2"
+        cont_csd = cont_root / "1000-0-966c015b"
+        cont_covers = self.tmp_dir / "container_covers"
+        cont_avs.mkdir(parents=True, exist_ok=True)
+        cont_fc2.mkdir(parents=True, exist_ok=True)
+        cont_csd.mkdir(parents=True, exist_ok=True)  # 空佔位目錄（模擬未掛載）
+        cont_covers.mkdir(parents=True, exist_ok=True)
+        (cont_avs / "sample.mp4").write_bytes(b"v")
+        (cont_fc2 / "fc2.mp4").write_bytes(b"v")
+        (cont_covers / "cover.jpg").write_bytes(b"c")
+
+        db_map_path = self.tmp_dir / "mount_map_mv.db"
+        conn = connect_db(db_map_path)
+        _create_test_schema(conn)
+        conn.execute(
+            """
+            INSERT INTO storage_roots (root_code, display_name, nas_linux_path, smb_unc_path, macos_smb_path, pool_group, is_active, is_legacy)
+            VALUES
+                ('JCD_AVS', 'JCD 主庫', '/vol02/1000-0-85ffee02/AVS', NULL, NULL, 'p1', 1, 0),
+                ('JCD_FC2', 'JCD FC2', '/vol02/1000-0-85ffee02/FC2', NULL, NULL, 'p1', 1, 0),
+                ('CSD_VOL02', 'CSD 儲存池', '/vol02/1000-0-966c015b', NULL, NULL, 'p2', 1, 0),
+                ('EVA_COVERS', '本機封面庫', '/vol1/1000/Share/AVS', NULL, NULL, 'cov', 1, 0),
+                ('PSE_CACHEDEV3', 'PSE 歷史槽', '/share/CACHEDEV3_DATA/PSE', NULL, NULL, 'p0', 0, 1)
+            """
+        )
+        with EvaWriter(conn=conn, auto_fts=False) as w:
+            csd_root_id = int(
+                conn.execute("SELECT root_id FROM storage_roots WHERE root_code='CSD_VOL02'").fetchone()[0]
+            )
+            vid, _ = w.find_or_create_coded_video("CSD-001", title="CSD 測試")
+            w.upsert_media_file_and_location(
+                video_id=vid,
+                storage_root_id=csd_root_id,
+                relative_path="CSD-001.mp4",
+                size_bytes=100,
+                is_primary=1,
+            )
+        conn.commit()
+        conn.close()
+
+        settings = _make_settings(self.tmp_dir, db_map_path)
+        settings.avs_root = cont_avs
+        settings.cover_dir = cont_covers
+        ov = EvaService(settings).get_overview_stats()
+        mounted_by_code = {r["root_code"]: bool(r["mounted"]) for r in ov["storage_roots"]}
+
+        self.assertTrue(mounted_by_code["JCD_AVS"])
+        self.assertTrue(mounted_by_code["JCD_FC2"])
+        self.assertTrue(mounted_by_code["EVA_COVERS"])
+        self.assertFalse(mounted_by_code["CSD_VOL02"])
+        self.assertFalse(mounted_by_code["PSE_CACHEDEV3"])
+
 
 if __name__ == "__main__":
     unittest.main()

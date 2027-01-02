@@ -19,6 +19,7 @@ from eva.core.normalizer import (
     normalize_code,
     parse_filename_signals,
 )
+from eva.core.path_resolver import derive_container_mount_prefix, resolve_runtime_root_path
 from eva.sources.local_nfo import parse_arzon_txt_file, parse_nfo_file
 
 if TYPE_CHECKING:
@@ -107,7 +108,22 @@ def _resolve_scan_target(
         (rc,),
     ).fetchone()
     if row and row["nas_linux_path"]:
-        return rc, Path(str(row["nas_linux_path"])), False
+        jcd_row = conn.execute(
+            "SELECT nas_linux_path FROM storage_roots WHERE UPPER(root_code) = 'JCD_AVS'"
+        ).fetchone()
+        mount_prefix_map = derive_container_mount_prefix(
+            str(jcd_row["nas_linux_path"]) if jcd_row and jcd_row["nas_linux_path"] else None,
+            settings.avs_root,
+        )
+        runtime_path = resolve_runtime_root_path(
+            rc,
+            str(row["nas_linux_path"]),
+            avs_root=settings.avs_root,
+            cover_dir=settings.cover_dir,
+            extra_roots=getattr(settings, "extra_roots", ()),
+            mount_prefix_map=mount_prefix_map,
+        )
+        return rc, runtime_path, False
     raise RuntimeError(f"找不到要掃描的 storage_root：{rc}")
 
 

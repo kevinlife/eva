@@ -365,3 +365,92 @@ export interface TopActorItem {
   readonly canonical_name: string;
   readonly video_count: number;
 }
+
+export interface IntakeFileInfo {
+  readonly rel_path: string;
+  readonly name: string;
+  readonly size_bytes: number;
+  readonly asset_type: string;
+  readonly category: 'move_nas' | 'move_cover' | 'skip_junk';
+}
+
+export interface IntakeCandidate {
+  readonly source_rel_path: string;
+  readonly kind: 'directory' | 'file';
+  readonly display_name: string;
+  readonly has_incomplete: boolean;
+  readonly incomplete_files: readonly string[];
+  readonly nas_files: readonly IntakeFileInfo[];
+  readonly cover_files: readonly IntakeFileInfo[];
+  readonly junk_files: readonly IntakeFileInfo[];
+  readonly move_file_count: number;
+  readonly move_total_bytes: number;
+}
+
+export interface IntakePreviewResponse {
+  readonly video_id: number;
+  readonly canonical_code: string;
+  readonly title: string;
+  readonly inbox_dir: string;
+  readonly inbox_exists: boolean;
+  readonly inbox_error: string | null;
+  readonly target_root_code: string;
+  readonly target_dir_rel: string;
+  readonly target_db_path: string | null;
+  readonly target_mounted: boolean;
+  readonly cover_target_dir_rel: string;
+  readonly has_existing_cover: boolean;
+  readonly web_cover_url: string | null;
+  readonly candidates: readonly IntakeCandidate[];
+}
+
+export type TransferJobStatus = 'queued' | 'running' | 'completed' | 'failed' | 'interrupted';
+
+export interface TransferJobFileDetail {
+  readonly action: string;
+  readonly source_rel: string;
+  readonly dest_root_code?: string;
+  readonly dest_rel?: string;
+  readonly size_bytes: number;
+  readonly move_mode?: string;
+  readonly sha256?: string | null;
+  readonly duration_sec?: number;
+  readonly reason?: string;
+}
+
+export interface TransferJobItem {
+  readonly job_id: number;
+  readonly job_type: string;
+  readonly video_id: number | null;
+  readonly canonical_code: string;
+  readonly source_paths: readonly string[];
+  readonly target_root_code: string;
+  readonly target_dir_rel: string;
+  readonly cleanup_source: boolean;
+  readonly status: TransferJobStatus;
+  readonly phase: string | null;
+  readonly total_files: number;
+  readonly completed_files: number;
+  readonly total_bytes: number;
+  readonly transferred_bytes: number;
+  readonly progress_pct: number;
+  readonly current_file: string | null;
+  readonly speed_mbps: number | null;
+  readonly duration_sec: number | null;
+  readonly cover_action: string | null;
+  readonly result_summary: string | null;
+  readonly error_message: string | null;
+  readonly files_detail: readonly TransferJobFileDetail[];
+  readonly created_at: string;
+  readonly started_at: string | null;
+  readonly finished_at: string | null;
+}
+
+export interface TransferJobsListResponse {
+  readonly items: readonly TransferJobItem[];
+  readonly total: number;
+  readonly page: number;
+  readonly page_size: number;
+  readonly total_pages: number;
+  readonly active_count: number;
+}
