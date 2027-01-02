@@ -446,6 +446,20 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, res)
                 return
 
+            if path == "/api/ops/series/translate":
+                payload = self._read_json_body()
+                raw_limit = payload.get("limit")
+                limit_val: int | None = None
+                if raw_limit is not None and str(raw_limit).strip() != "":
+                    try:
+                        parsed_lim = int(raw_limit)
+                        limit_val = parsed_lim if parsed_lim > 0 else None
+                    except (TypeError, ValueError) as exc:
+                        raise ValueError("limit 必須為正整數") from exc
+                res = srv.service.translate_missing_series_now(limit=limit_val)
+                self._send_json(HTTPStatus.OK, res)
+                return
+
             if path == "/api/ops/mounts/refresh":
                 srv.service.refresh_mount_snapshot(clear_overrides=True)
                 self._send_json(HTTPStatus.OK, srv.service.get_overview_stats())

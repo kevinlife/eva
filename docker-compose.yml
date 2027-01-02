@@ -31,6 +31,7 @@ services:
       EVA_MAX_TRANSCODE_SESSIONS: "${EVA_MAX_TRANSCODE_SESSIONS:-2}"
       EVA_FFMPEG_HWACCEL: "${EVA_FFMPEG_HWACCEL:-auto}"
       LIBVA_DRIVER_NAME: "${LIBVA_DRIVER_NAME:-iHD}"
+      EVA_AUTO_TRANSLATE_SERIES: "${EVA_AUTO_TRANSLATE_SERIES:-true}"
     devices:
       - /dev/dri:/dev/dri
     volumes:

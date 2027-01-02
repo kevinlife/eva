@@ -6,6 +6,17 @@
 
 ## [未發布]
 
+## [2.3.0] - 2027-01-02
+
+### 新增
+
+- **系列（Series）免費自動翻譯與補齊機制**（純 Python 標準庫，無需第三方套件或 API Key，可透過 `EVA_AUTO_TRANSLATE_SERIES=true` 控制）：
+  - 新增 `eva/services/translator.py` 免費雙端點翻譯引擎：主力採用 Google Chrome 字典端點（`clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=zh-TW`，批次打包且筆數不符自動退回逐筆查詢防錯位），備援採用 MyMemory（`api.mymemory.translated.net`）；寫入 `series_translations` 一律採 `INSERT OR IGNORE`，絕不覆蓋既有人工精修譯文，網路例外或限流僅記警告不中斷主流程。
+  - 擴充 `series_translations` 資料表新增 `provider TEXT NOT NULL DEFAULT 'manual'` 欄位（既有資料自動 `ALTER TABLE` 遷移並標記為 `manual`）。
+  - 串接全部 4 個 `videos.series` 寫入入口自動補翻：`eva_cli.py enrich`、`eva_cli.py fetch`、Web「線上查詢」背景匯入，以及詳情頁編輯存檔（`PATCH /api/videos/<id>` 背景非阻塞執行緒，延遲匯入維持 `Stage 2 (viewer)` 零依賴隔離）。
+  - 新增 CLI 補洞指令 `python3 eva_cli.py translate-series [--dry-run | --apply] [--limit N]`（全繁體中文 `--help`，支援 `--logfile`）。
+  - 新增 `POST /api/ops/series/translate`（唯讀模式強制 `403 Forbidden`）及「系統總覽」`untranslated_series` 計數；「系統維運 → 系統總覽」頂部操作列（「線上備份」左側）新增 **「補齊未翻譯系列」** 按鈕（有待翻項目時顯示 `(N)` 徽章，僅非唯讀模式顯示）。
+
 ## [2.2.0] - 2027-01-02
 
 ### 新增

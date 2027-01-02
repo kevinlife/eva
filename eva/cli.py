@@ -155,6 +155,17 @@ def _build_parser() -> argparse.ArgumentParser:
     # stats
     sub.add_parser("stats", parents=[common], help="顯示 mv.db 健康度與資料筆數摘要。")
 
+    # translate-series
+    p_ts = sub.add_parser(
+        "translate-series",
+        parents=[common],
+        help="掃描 videos 中尚未翻譯的系列（Series），透過免費端點補齊繁體中文對照至 series_translations（INSERT OR IGNORE）。",
+    )
+    mode_ts = p_ts.add_mutually_exclusive_group()
+    mode_ts.add_argument("--dry-run", action="store_true", help="唯讀預覽待翻譯系列清單（預設）。")
+    mode_ts.add_argument("--apply", action="store_true", help="正式呼叫免費端點並寫入 series_translations。")
+    p_ts.add_argument("--limit", type=int, default=None, help="最多處理筆數上限。")
+
     return parser
 
 
@@ -279,6 +290,7 @@ def main(argv: list[str] | None = None) -> int:
             with JavPilotSource(settings, logger) as src:
                 results = src.discover(args.spec)
             mag_total = 0
+            fetched_series: list[str] = []
             with EvaWriter(settings.db_path, busy_timeout_ms=settings.busy_timeout_ms) as writer:
                 for er in results:
                     m = er.metadata
@@ -286,6 +298,8 @@ def main(argv: list[str] | None = None) -> int:
                         continue
                     mag_dicts = [pm.to_dict() for pm in er.magnets]
                     mag_total += len(mag_dicts)
+                    if m.series:
+                        fetched_series.append(str(m.series))
                     writer.upsert_crawled_video(
                         raw_code=m.raw_code,
                         source=m.source,
@@ -313,10 +327,53 @@ def main(argv: list[str] | None = None) -> int:
                     items_added=len(results),
                     summary={"spec": args.spec, "magnets_seen": mag_total},
                 )
+            if settings.auto_translate_series and fetched_series:
+                try:
+                    from eva.services.translator import translate_missing_series
+
+                    translate_missing_series(
+                        settings.db_path,
+                        candidate_names=fetched_series,
+                        busy_timeout_ms=settings.busy_timeout_ms,
+                        timeout=min(15.0, float(settings.http_timeout_sec)),
+                        proxy=settings.http_proxy,
+                        logger=logger,
+                    )
+                except Exception as exc:
+                    logger.warning(f"fetch 自動補翻系列失敗（已略過）：{type(exc).__name__}: {exc}")
             logger.summary(
                 f"JAV-Pilot 抓取完成（{args.spec}）",
                 [f"處理作品：{len(results)} 筆｜寫入/更新磁力：{mag_total} 條｜資料庫：{settings.db_path}"],
             )
+            return 0
+
+        if cmd == "translate-series":
+            from eva.services.translator import translate_missing_series
+
+            dry = not args.apply
+            res = translate_missing_series(
+                settings.db_path,
+                limit=args.limit,
+                dry_run=dry,
+                busy_timeout_ms=settings.busy_timeout_ms,
+                timeout=min(15.0, float(settings.http_timeout_sec)),
+                proxy=settings.http_proxy,
+                logger=logger,
+            )
+            tag = "預覽模式（未寫入）" if dry else "已寫入 mv.db"
+            details = [
+                f"資料庫：{settings.db_path}",
+                f"待翻譯系列總數：{res['missing_total']}｜本次處理：{res['attempted']}",
+                f"新增寫入：{res['translated']}｜失敗：{res['failed']}",
+            ]
+            for it in (res.get("items") or [])[:20]:
+                if dry:
+                    details.append(f"  - {it['series_name']}")
+                else:
+                    details.append(f"  - {it['series_name']} → {it['name_zh']} [{it['provider']}]")
+            if len(res.get("items") or []) > 20:
+                details.append(f"  … 其餘 {len(res['items']) - 20} 筆略")
+            logger.summary(f"未翻譯系列補齊完成（{tag}）", details)
             return 0
 
         if cmd == "scan":

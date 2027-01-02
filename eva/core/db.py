@@ -391,7 +391,13 @@ def ensure_series_translations_table(conn: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS series_translations (
             series_name TEXT PRIMARY KEY,
             name_zh     TEXT NOT NULL,
-            updated_at  TEXT NOT NULL
+            updated_at  TEXT NOT NULL,
+            provider    TEXT NOT NULL DEFAULT 'manual'
         )
         """
     )
+    cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(series_translations)").fetchall()}
+    if "provider" not in cols:
+        conn.execute(
+            "ALTER TABLE series_translations ADD COLUMN provider TEXT NOT NULL DEFAULT 'manual'"
+        )

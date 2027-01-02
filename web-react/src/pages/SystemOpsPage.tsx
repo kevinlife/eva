@@ -10,6 +10,7 @@ import {
   Flame,
   FolderInput,
   Globe,
+  Languages,
   Play,
   RefreshCw,
   Wrench,
@@ -20,6 +21,7 @@ import {
   refreshMountStatus,
   simulateMountStatus,
   triggerDbBackup,
+  triggerTranslateMissingSeries,
 } from '../api/client';
 import HotQueryPanel from '../components/HotQueryPanel';
 import OnlineSearchPanel from '../components/OnlineSearchPanel';
@@ -53,6 +55,7 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [backingUp, setBackingUp] = useState(false);
+  const [translatingSeries, setTranslatingSeries] = useState(false);
   const [checkingMounts, setCheckingMounts] = useState(false);
   const [simulatingRoot, setSimulatingRoot] = useState<string | null>(null);
   const [activeJobCount, setActiveJobCount] = useState(0);
@@ -105,6 +108,31 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
       onNotify(err instanceof Error ? err.message : '線上備份失敗', 'error');
     } finally {
       setBackingUp(false);
+    }
+  };
+
+  const handleTranslateSeries = async () => {
+    setTranslatingSeries(true);
+    try {
+      const res = await triggerTranslateMissingSeries();
+      if (res.attempted === 0) {
+        onNotify('目前所有系列皆已有繁體中文對照，無須補齊。', 'info');
+      } else if (res.failed === 0) {
+        onNotify(
+          `系列翻譯補齊完成：新增 ${res.translated} 筆（剩餘未翻譯 ${res.remaining_untranslated} 筆）`,
+          'success'
+        );
+      } else {
+        onNotify(
+          `系列翻譯補齊完成：新增 ${res.translated} 筆、失敗 ${res.failed} 筆（剩餘 ${res.remaining_untranslated} 筆，可稍後重試）`,
+          res.translated > 0 ? 'info' : 'error'
+        );
+      }
+      onRefreshOverview();
+    } catch (err: unknown) {
+      onNotify(err instanceof Error ? err.message : '補齊未翻譯系列失敗', 'error');
+    } finally {
+      setTranslatingSeries(false);
     }
   };
 
@@ -257,6 +285,28 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
                       上次備份：{overview?.last_backup ? overview.last_backup.created_at : '尚未備份'}
                     </span>
                   </span>
+                  <button
+                    type="button"
+                    disabled={translatingSeries}
+                    onClick={handleTranslateSeries}
+                    title="掃描並透過免費翻譯端點補齊尚未翻譯的新系列（不覆蓋既有譯文）"
+                    className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill border border-hairline bg-subtle px-4 py-2 text-xs font-semibold text-ink shadow-theme-btn hover:border-accent/60 disabled:opacity-50 dark:border-hairline dark:bg-subtle dark:text-ink"
+                  >
+                    {translatingSeries ? (
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Languages className="h-3.5 w-3.5 text-accent dark:text-accent" />
+                    )}
+                    <span>
+                      {translatingSeries
+                        ? '翻譯補齊中…'
+                        : `補齊未翻譯系列${
+                            (overview?.counts.untranslated_series ?? 0) > 0
+                              ? ` (${overview?.counts.untranslated_series})`
+                              : ''
+                          }`}
+                    </span>
+                  </button>
                   <button
                     type="button"
                     disabled={backingUp}

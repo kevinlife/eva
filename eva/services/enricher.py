@@ -221,6 +221,7 @@ def run_enrich(
             f"開始補完 {len(rows)} 部影片（來源鏈：{','.join(s.source_name for s in sources)}｜metadata={want_metadata}｜cover={want_cover}｜dry_run={dry_run}）"
         )
         writer = None if dry_run else EvaWriter(conn=conn, auto_fts=True)
+        collected_series: list[str] = []
 
         for idx, row in enumerate(rows, start=1):
             vid = int(row["video_id"])
@@ -263,6 +264,8 @@ def run_enrich(
                     merged_meta_fields["maker"] = m.maker
                 if m.series and not merged_meta_fields.get("series"):
                     merged_meta_fields["series"] = m.series
+                if m.series and not dry_run:
+                    collected_series.append(str(m.series))
 
                 if not dry_run and writer is not None:
                     writer.upsert_video_source(
@@ -403,6 +406,21 @@ def run_enrich(
             logout_fn = getattr(src, "logout", None)
             if callable(logout_fn):
                 logout_fn()
+
+    if not dry_run and settings.auto_translate_series and collected_series:
+        try:
+            from eva.services.translator import translate_missing_series
+
+            translate_missing_series(
+                settings.db_path,
+                candidate_names=collected_series,
+                busy_timeout_ms=settings.busy_timeout_ms,
+                timeout=min(15.0, float(settings.http_timeout_sec)),
+                proxy=settings.http_proxy,
+                logger=logger,
+            )
+        except Exception as exc:
+            logger.warning(f"enrich 自動補翻系列失敗（已略過）：{type(exc).__name__}: {exc}")
 
     tag = "預覽 (DRY-RUN)" if dry_run else "已寫入 mv.db"
     logger.summary(

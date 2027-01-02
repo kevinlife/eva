@@ -316,6 +316,7 @@ export interface OverviewStatsResponse {
     readonly active_locations: number;
     readonly historical_locations: number;
     readonly total_transitions: number;
+    readonly untranslated_series?: number;
   };
   readonly storage_roots: readonly {
     readonly root_id: number;
@@ -353,6 +354,22 @@ export interface OverviewStatsResponse {
     readonly filename: string;
     readonly size_bytes: number;
   } | null;
+}
+
+export interface TranslateSeriesItem {
+  readonly series_name: string;
+  readonly name_zh: string | null;
+  readonly provider: string | null;
+}
+
+export interface TranslateSeriesResponse {
+  readonly missing_total: number;
+  readonly attempted: number;
+  readonly translated: number;
+  readonly failed: number;
+  readonly dry_run: boolean;
+  readonly remaining_untranslated: number;
+  readonly items: readonly TranslateSeriesItem[];
 }
 
 export interface HotFacetItem {

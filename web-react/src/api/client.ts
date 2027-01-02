@@ -17,6 +17,7 @@ import type {
   TopActorItem,
   TransferJobItem,
   TransferJobsListResponse,
+  TranslateSeriesResponse,
   VideoDetailResponse,
   VideoPatchPayload,
 } from '../types/eva';
@@ -138,6 +139,15 @@ export function simulateMountStatus(
   return requestJson<OverviewStatsResponse>('/api/ops/mounts/simulate', {
     method: 'POST',
     body: JSON.stringify({ root_code: rootCode, online }),
+  });
+}
+
+export function triggerTranslateMissingSeries(
+  limit?: number
+): Promise<TranslateSeriesResponse> {
+  return requestJson<TranslateSeriesResponse>('/api/ops/series/translate', {
+    method: 'POST',
+    body: JSON.stringify(limit && limit > 0 ? { limit } : {}),
   });
 }
 

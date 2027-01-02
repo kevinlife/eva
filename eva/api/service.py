@@ -319,6 +319,29 @@ class EvaService:
                     "SELECT COUNT(*) FROM physical_locations WHERE location_state != 'active'"
                 ),
                 "total_transitions": scalar("SELECT COUNT(*) FROM location_transitions"),
+                "untranslated_series": (
+                    scalar(
+                        """
+                        SELECT COUNT(DISTINCT TRIM(v.series))
+                        FROM videos v
+                        LEFT JOIN series_translations st ON st.series_name = TRIM(v.series)
+                        WHERE v.merged_into_video_id IS NULL
+                          AND v.series IS NOT NULL
+                          AND TRIM(v.series) NOT IN ('', '-')
+                          AND st.series_name IS NULL
+                        """
+                    )
+                    if _has_series_translations_table(conn)
+                    else scalar(
+                        """
+                        SELECT COUNT(DISTINCT TRIM(v.series))
+                        FROM videos v
+                        WHERE v.merged_into_video_id IS NULL
+                          AND v.series IS NOT NULL
+                          AND TRIM(v.series) NOT IN ('', '-')
+                        """
+                    )
+                ),
             }
 
             roots_rows = conn.execute(
@@ -1482,7 +1505,40 @@ class EvaService:
         finally:
             conn.close()
 
+        new_series = updates.get("series") if "series" in updates else None
+        if new_series and self.settings.auto_translate_series and not self.readonly:
+            try:
+                # 延遲匯入，維持 Stage 2 (viewer) 隔離
+                from eva.services.translator import trigger_auto_translate_series_async
+
+                trigger_auto_translate_series_async(self.settings, [str(new_series)])
+            except Exception:
+                pass
+
         return self.get_video_detail(video_id)
+
+    def translate_missing_series_now(self, *, limit: int | None = None) -> dict[str, Any]:
+        """手動同步補齊未翻譯的系列（僅非唯讀模式可用，延遲匯入維持 viewer 隔離）。"""
+        self._require_writable()
+        from eva.services.translator import count_untranslated_series, translate_missing_series
+
+        res = translate_missing_series(
+            self.settings.db_path,
+            limit=limit,
+            dry_run=False,
+            busy_timeout_ms=self.settings.busy_timeout_ms,
+            timeout=min(15.0, float(self.settings.http_timeout_sec)),
+            proxy=self.settings.http_proxy,
+        )
+        conn = self._connect(read_only=True)
+        try:
+            remaining = count_untranslated_series(conn)
+        finally:
+            conn.close()
+        return {
+            **res,
+            "remaining_untranslated": remaining,
+        }
 
     # ------------------------------------------------------------------
     # 封面與縮圖安全代理（冷熱分離優先本機 EVA_COVERS）

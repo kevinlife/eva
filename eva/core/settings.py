@@ -126,6 +126,7 @@ class EvaSettings:
     hls_tmp_dir: Path = field(default_factory=lambda: Path("/tmp/eva_hls"))
     max_transcode_sessions: int = 2
     ffmpeg_hwaccel: str = "auto"
+    auto_translate_series: bool = True
 
     def register_secrets(self, logger: EvaLogger) -> None:
         """將所有敏感憑證註冊至日誌遮罩清單，防止意外輸出。"""
@@ -265,4 +266,5 @@ def load_settings(env_file: str | Path | None = None) -> EvaSettings:
         hls_tmp_dir=Path(get("EVA_HLS_TMP_DIR", "/tmp/eva_hls")).expanduser(),
         max_transcode_sessions=max(1, int(get("EVA_MAX_TRANSCODE_SESSIONS", "2"))),
         ffmpeg_hwaccel=get("EVA_FFMPEG_HWACCEL", "auto").strip().lower() or "auto",
+        auto_translate_series=_parse_bool(get("EVA_AUTO_TRANSLATE_SERIES", "true"), default=True),
     )

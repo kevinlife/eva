@@ -20,7 +20,7 @@
   - 快速篩選列：**`全部作品`、`審查`**（預設 — 最近 30 日（含）內入庫、具備磁力連結與封面且尚未於 NAS 在庫）、**`NAS 在庫`、`僅磁力`、`在庫＋磁力`、`無庫存紀錄`**，以及品質與資產條件（與後端權重邏輯一致，全裝置自動折行顯示）：**`清晰無碼` ＞ `4K` ＞ `無碼` ＞ `中字` ＞ `僅封面` ＞ `多檔版本` ＞ `缺片名` ＞ `FC2`**。
   - 雙向排序切換：排序下拉選單精簡為 5 欄位（**發行日期／評分／檔案容量／更新時間／番號**），旁側提供 **升冪／降冪切換圖示按鈕**（後端支援完整 10 組排序，空值／無評分／0 B／無番號一律置底）。
   - 精簡導覽與系統維運：移除頂部導覽列中央四顆分頁按鈕（左上角品牌標誌返回首頁、右側按鈕進入 **「系統維運」**，唯讀模式顯示「典藏統計」）；「系統維運」透過分頁列（`?tab=overview|hot|jobs|online`）整合 **系統總覽**、**熱門查詢**、**搬移任務** 與 **線上查詢**（管理與維運功能一律於唯讀模式隱藏，唯讀模式僅顯示單頁並隱藏分頁列），行動端底部導覽精簡為 **「檢索」** 與 **「系統維運」** 兩項。**「系統總覽」** 提供 **「線上備份」** 按鈕並於旁側顯示 **上次備份時間**（讀取 `EVA_BACKUP_DIR` 最新 `.db` 備份檔，唯讀模式隱藏），核心計數矩陣第 10 格顯示 **「磁力連結總數」**（5×2 格線），且每次進入或切換回「系統總覽」時自動重檢儲存池掛載狀態與統計。儲存池清單按名稱（`root_code`）順序排列、離線儲存池預設收合（可展開），並於非唯讀模式動態新增 **`Aria2下載池`**（`ARIA2_INBOX`）掛載監控與待入庫檔數統計（`/app/inbox` 啟用 `rslave` 掛載傳播並透傳 `EVA_HOST_INBOX_DIR`）；同時支援 Docker 容器通用路徑自動對應並排除未掛載之空佔位目錄。
-  - **熱門查詢（`?tab=hot`，僅非唯讀模式顯示）**：整合 **熱門演員**、**熱門片商（Maker）**、**熱門系列（Series）** 與 **熱門番號前綴（Prefix）** 四大膠囊排行，支援 `Top 30 / 60 / 100` 切換（預設 `60`）與頂部即時關鍵字篩選（後端 `GET /api/ops/hot-facets` 於唯讀模式強制回傳 `403`）。系列支援透過 `series_translations` 對照表（`scripts/import_series_translations.py`，380 筆）在熱門查詢、篩選標籤、詳情頁與資料補齊視窗統一顯示 **`原文（中文）`**，並支援同時以日文原名或中文關鍵字搜尋（無譯名的新系列自動僅顯示原文）。點擊任一膠囊即跳轉首頁「全部作品」、清除手打搜尋關鍵字並精準篩選（`/api/search` 同步支援 `maker` 與 `series` 篩選並強化一般番號前綴邊界匹配）。
+  - **熱門查詢（`?tab=hot`，僅非唯讀模式顯示）**：整合 **熱門演員**、**熱門片商（Maker）**、**熱門系列（Series）** 與 **熱門番號前綴（Prefix）** 四大膠囊排行，支援 `Top 30 / 60 / 100` 切換（預設 `60`）與頂部即時關鍵字篩選（後端 `GET /api/ops/hot-facets` 於唯讀模式強制回傳 `403`）。系列支援透過 `series_translations` 對照表（`scripts/import_series_translations.py`，380 筆）在熱門查詢、篩選標籤、詳情頁與資料補齊視窗統一顯示 **`原文（中文）`**，並支援同時以日文原名或中文關鍵字搜尋（無譯名的新系列自動僅顯示原文）。啟用 `EVA_AUTO_TRANSLATE_SERIES=true`（預設）時，由 `enrich`、`fetch`、線上查詢匯入或編輯存檔寫入的新系列會自動透過免金鑰端點（Google 字典批次主力＋MyMemory 備援，`INSERT OR IGNORE` 不覆蓋人工譯文）補齊繁體中文對照，「系統維運 → 系統總覽」並提供 **「補齊未翻譯系列」** 手動按鈕（`POST /api/ops/series/translate`）。點擊任一膠囊即跳轉首頁「全部作品」、清除手打搜尋關鍵字並精準篩選（`/api/search` 同步支援 `maker` 與 `series` 篩選並強化一般番號前綴邊界匹配）。
   - **線上查詢與背景匯入（僅非唯讀模式顯示）**：透過 JAV-Pilot 即時支援 **番號查詢**（單筆／多筆，即時取磁力且 `FC2` 自動切源）、**演員查詢**（快速清單預覽）、**`Top New 10`**（JAVDB 有碼日榜 ＋ FANZA AV 日榜）與 **`Top Hot 10`**（JAVDB 有碼週榜 ＋ FANZA AV 實時榜）。結果自動比對 `mv.db` 標註「未收錄／DB 已有／NAS 已在庫」並預設僅勾選未收錄作品；提供防盜鏈封面預覽代理（含 SSRF 內網阻擋與 `dmm.co.jp` Referer）、輕量背景進度輪詢寫入 DB（預設同步下載封面至 `EVA_COVERS` 並建 WebP 縮圖），嚴格保護 `is_metadata_locked = 1` 並寫入 `ingestion_runs` 稽核紀錄。
   - **詳情頁編輯「資料補齊」（僅非唯讀模式編輯時顯示）**：於編輯表單標題列點擊「資料補齊」，向 JAV-Pilot 即時查詢並以 **方案 A**（綜合最佳 ＋ 各單一來源如 JavBus／JavDB／FC2／FC2DB）提供 Radio 單選確認視窗；確認後僅將候選非空欄位填入編輯草稿（保留表單原值，不動備註與鎖定狀態）。若作品原本缺少本機封面且候選有封面網址，按下「帶入表單」將立即呼叫 `POST /api/videos/<id>/cover-from-url` 下載至 `EVA_COVERS`、登記 `mv.db` 並預建 WebP 縮圖（無論是否按存檔皆生效，不覆蓋既有封面，且就地刷新預覽時保留編輯表單草稿）。
   - **首頁縮圖隱私開關**：頂部導覽列左上角圓形膠捲圖標可切換首頁縮圖顯示（純記憶體狀態，不寫入 `localStorage`）。預設隱藏首頁卡片縮圖（不發縮圖請求）並改為緊湊純文字排版，Pixel Fold / 平板展開雙欄右側內嵌詳情封面同步隱藏；點擊開啟後圖標外圍亮起柔和光暈並恢復顯示圖片。單獨點開詳情抽屜與其他頁面不受影響。瀏覽器分頁 Favicon（`/favicon.svg`）與左上角漸層膠捲品牌圖標一致。
@@ -38,8 +38,8 @@
   - 縮圖快取存放於 `EVA_THUMB_CACHE_DIR`（`<cover_dir>/.thumbs/`），維持與 `EVA_COVERS` 相同的 **鏡像子目錄結構**（例：`.thumbs/S/SNOS/SNOS-535/1490442L_C_w560.webp`）。
   - 縮圖 API 支援檔案指紋版本參數 `?v=`（帶 `?v=` 回傳 `public, max-age=604800, immutable`；無 `?v=` 回傳 `public, max-age=0, must-revalidate`），原圖升級後瀏覽器立即失效更新；並統一行動／折疊／桌面卡片與詳情封面為 `3:2` 比例（`object-top` 對齊防切頭）。
 - **唯讀查詢模式（`EVA_READONLY=true` / `--readonly`）**：
-  - 後端所有 `POST` / `PATCH` / `DELETE` 與 `/api/ops/hot-facets`、`/api/jobs*`、`/api/pilot/*`、`/api/videos/*/cover-from-url`、`/api/media/*/play-session`、`/api/media/*/stream`、`/api/stream/*` 一律回傳 `403 Forbidden`。
-  - 前端自動隱藏「熱門查詢」、「搬移任務」、「線上查詢」、「播放」按鈕、「播放器引擎」開關、「編輯／鎖定／設為主封面」與「線上備份」按鈕，並將「系統維運」切換為「典藏統計」（隱藏單一分頁列）。
+  - 後端所有 `POST` / `PATCH` / `DELETE` 與 `/api/ops/hot-facets`、`/api/ops/series/translate`、`/api/jobs*`、`/api/pilot/*`、`/api/videos/*/cover-from-url`、`/api/media/*/play-session`、`/api/media/*/stream`、`/api/stream/*` 一律回傳 `403 Forbidden`。
+  - 前端自動隱藏「熱門查詢」、「搬移任務」、「線上查詢」、「播放」按鈕、「播放器引擎」開關、「補齊未翻譯系列」按鈕、「編輯／鎖定／設為主封面」與「線上備份」按鈕，並將「系統維運」切換為「典藏統計」（隱藏單一分頁列）。
   - 精簡版 `Stage 2 (viewer)` Docker 映像與 `eva-viewer` 查詢包維持零 `ffmpeg` 與零 `eva/services/streamer.py` 依賴。
 
 ### 2. CLI 工具（`eva_cli.py`）
@@ -58,6 +58,7 @@
 | `python3 eva_cli.py recompute` | 全表重算磁力旗標與最佳磁力（`_LTX` 優先） |
 | `python3 eva_cli.py migrate-covers --dry-run \| --apply` | 安全搬移封面原圖至 `EVA_COVER_DIR`（保留結構與歷程） |
 | `python3 eva_cli.py thumbs --dry-run \| --apply [--widths 320,560,960] [--code X] [--limit N] [--force]` | 預先批次產生鏡像 WebP 縮圖快取 |
+| `python3 eva_cli.py translate-series --dry-run \| --apply [--limit N]` | 掃描並透過免費端點補齊 `series_translations` 未翻譯系列（`INSERT OR IGNORE`） |
 | `python3 eva_cli.py backup [--output PATH]` | 執行 SQLite WAL 線上熱備份 |
 | `python3 eva_cli.py export-viewer [--output DIR] [--with-db] [--compact-db]` | 匯出獨立唯讀精簡查詢包（不含爬蟲、掃描、去重與任何憑證） |
 
@@ -145,7 +146,7 @@ docker compose -f docker-compose.viewer.yml up -d --build
 
 ## 五、開發與測試
 ```bash
-# 後端與 API 測試（42 項）
+# 後端與 API 測試（47 項）
 python3 -m unittest discover -s tests -v
 
 # 前端元件架構與型別檢查（於 web-react/）

@@ -914,6 +914,7 @@ class PilotImportManager:
                     }
                 conn.commit()
 
+                imported_series: list[str] = []
                 with EvaWriter(conn=conn, auto_fts=True) as writer:
                     for it in items:
                         raw_code = str(it.get("canonical_code") or it.get("raw_code") or "").strip()
@@ -981,6 +982,8 @@ class PilotImportManager:
                                 magnets=mags,
                                 ts=now_utc8_str(),
                             )
+                            if series:
+                                imported_series.append(str(series))
 
                             cover_downloaded = False
                             cover_note: str | None = None
@@ -1078,6 +1081,23 @@ class PilotImportManager:
                 conn.commit()
             finally:
                 conn.close()
+
+            if self.settings.auto_translate_series and imported_series:
+                try:
+                    from eva.services.translator import translate_missing_series
+
+                    translate_missing_series(
+                        self.settings.db_path,
+                        candidate_names=imported_series,
+                        busy_timeout_ms=self.settings.busy_timeout_ms,
+                        timeout=min(15.0, float(self.settings.http_timeout_sec)),
+                        proxy=self.settings.http_proxy,
+                        logger=self._logger,
+                    )
+                except Exception as exc:
+                    self._logger.warning(
+                        f"線上匯入自動補翻系列失敗（已略過）：{type(exc).__name__}: {exc}"
+                    )
 
             self._update_task(task_id, status="completed", current_code=None, finished_at=now_utc8_str())
         except Exception as exc:
