@@ -12,6 +12,7 @@ import {
   History,
   Lock,
   Magnet,
+  Play,
   Save,
   Sparkles,
   Star,
@@ -29,6 +30,7 @@ import type {
   MagnetItem,
   PathMode,
   PilotMetadataCandidate,
+  PlayMediaTarget,
   VideoDetailResponse,
   VideoPatchPayload,
 } from '../types/eva';
@@ -56,6 +58,7 @@ export interface DetailInspectorProps {
   readonly onSaveMetadata: (payload: VideoPatchPayload) => Promise<void>;
   readonly onCoverFilled?: (videoId: number) => void;
   readonly onOpenIntake?: (videoId: number) => void;
+  readonly onPlayMedia?: (target: PlayMediaTarget) => void;
   readonly onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }
 
@@ -74,6 +77,7 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
   onSaveMetadata,
   onCoverFilled,
   onOpenIntake,
+  onPlayMedia,
   onNotify,
 }) => {
   const [editing, setEditing] = useState(false);
@@ -706,15 +710,60 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
                           </span>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onCopyText(displayPath, '已複製 NAS 路徑')}
-                        className="tactile-press inline-flex shrink-0 items-center gap-1 rounded-theme-pill border border-hairline bg-surface px-2.5 py-1 text-[11px] font-medium text-ink shadow-theme-btn hover:border-stock dark:border-hairline dark:bg-surface dark:text-ink"
-                      >
-                        <Copy className="h-3 w-3" />
-                        <span>複製</span>
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {!readonlyMode && onPlayMedia && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onPlayMedia({
+                                file_id: f.file_id,
+                                video_id: video.video_id,
+                                canonical_code: video.canonical_code,
+                                filename: f.filename,
+                              })
+                            }
+                            className="tactile-press inline-flex shrink-0 items-center gap-1 rounded-theme-pill bg-accent px-2.5 py-1 text-[11px] font-semibold text-white shadow-theme-btn hover:bg-accent-deep dark:bg-accent dark:text-canvas dark:hover:bg-accent-deep"
+                          >
+                            <Play className="h-3 w-3 fill-current" />
+                            <span>播放</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onCopyText(displayPath, '已複製 NAS 路徑')}
+                          className="tactile-press inline-flex shrink-0 items-center gap-1 rounded-theme-pill border border-hairline bg-surface px-2.5 py-1 text-[11px] font-medium text-ink shadow-theme-btn hover:border-stock dark:border-hairline dark:bg-surface dark:text-ink"
+                        >
+                          <Copy className="h-3 w-3" />
+                          <span>複製</span>
+                        </button>
+                      </div>
                     </div>
+                    {!readonlyMode && f.stream_info && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {f.stream_info.probe_status === 'ok' ? (
+                          <span className="rounded-theme-pill bg-surface px-2 py-0.5 font-mono text-[10px] text-ink-muted dark:bg-surface dark:text-ink-muted">
+                            {[
+                              f.stream_info.height
+                                ? f.stream_info.height >= 2100
+                                  ? '4K'
+                                  : `${f.stream_info.height}p`
+                                : null,
+                              f.stream_info.video_codec?.toUpperCase() || null,
+                              f.stream_info.audio_codec?.toUpperCase() || null,
+                              f.stream_info.duration_sec
+                                ? `${Math.floor(f.stream_info.duration_sec / 60)}m`
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        ) : (
+                          <span className="rounded-theme-pill bg-danger-soft px-2 py-0.5 text-[10px] font-medium text-danger dark:bg-danger-soft dark:text-danger">
+                            不支援串流
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <div className="mt-2 break-all font-mono text-[11px] leading-relaxed text-ink-muted dark:text-ink-muted">
                       {displayPath}
                     </div>

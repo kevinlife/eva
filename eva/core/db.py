@@ -353,3 +353,32 @@ def backup_db(src_path: str | Path, dst_path: str | Path) -> int:
         src_conn.close()
     tmp.replace(dst)
     return dst.stat().st_size
+
+
+def ensure_media_streams_table(conn: sqlite3.Connection) -> None:
+    """確保 media_streams 影片編碼探測快取表存在（僅於可寫連線呼叫）。"""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS media_streams (
+            file_id INTEGER PRIMARY KEY REFERENCES media_files(file_id) ON DELETE CASCADE,
+            size_bytes INTEGER,
+            mtime_ns INTEGER,
+            container_format TEXT,
+            duration_sec REAL,
+            bitrate_kbps INTEGER,
+            width INTEGER,
+            height INTEGER,
+            video_codec TEXT,
+            video_profile TEXT,
+            pix_fmt TEXT,
+            fps REAL,
+            audio_codec TEXT,
+            audio_channels INTEGER,
+            audio_sample_rate INTEGER,
+            play_strategy TEXT,
+            probe_status TEXT NOT NULL DEFAULT 'ok',
+            probe_error TEXT,
+            probed_at TEXT NOT NULL
+        )
+        """
+    )

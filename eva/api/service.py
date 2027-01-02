@@ -76,6 +76,23 @@ class EvaService:
         self.readonly = bool(self.settings.readonly if readonly is None else readonly)
         self.transfer_jobs = TransferJobManager(self.settings, readonly=self.readonly)
         self.pilot_imports = PilotImportManager(self.settings, readonly=self.readonly)
+        self._streamer: Any = None
+
+    def _get_streamer(self) -> Any:
+        self._require_writable()
+        if self._streamer is None:
+            # 延遲匯入，確保 Stage 2 (viewer) 與精簡唯讀查詢包不含串流／FFmpeg 依賴
+            from eva.services.streamer import StreamManager
+
+            self._streamer = StreamManager(self.settings, readonly=self.readonly)
+        return self._streamer
+
+    def shutdown_streams(self) -> None:
+        if self._streamer is not None:
+            try:
+                self._streamer.shutdown_all()
+            except Exception:
+                pass
 
     def _require_writable(self) -> None:
         if self.readonly:
@@ -1073,7 +1090,24 @@ class EvaService:
                     else None
                 )
                 d["paths"] = resolver.render_paths(int(r["storage_root_id"]), str(r["relative_path"]))
+                d["stream_info"] = None
                 media_files.append(d)
+
+            # 非唯讀模式下附加已快取的影片編碼資訊（若 media_streams 表尚未建立則靜默略過）
+            vid_fids = [int(f["file_id"]) for f in media_files if f["asset_type"] == "video"]
+            if not self.readonly and vid_fids:
+                try:
+                    ph = ",".join("?" for _ in vid_fids)
+                    st_rows = conn.execute(
+                        f"SELECT * FROM media_streams WHERE file_id IN ({ph})",
+                        vid_fids,
+                    ).fetchall()
+                    st_map = {int(sr["file_id"]): dict(sr) for sr in st_rows}
+                    for f in media_files:
+                        if int(f["file_id"]) in st_map:
+                            f["stream_info"] = st_map[int(f["file_id"])]
+                except sqlite3.OperationalError:
+                    pass
 
             physical_locations: list[dict[str, Any]] = []
             loc_map: dict[int, dict[str, Any]] = {}
@@ -1533,6 +1567,33 @@ class EvaService:
             cover_url=cover_url,
             cover_downloader=cover_downloader,
         )
+
+    def create_play_session(
+        self,
+        file_id: int,
+        *,
+        force_reprobe: bool = False,
+        probe_runner: Any = None,
+        vaapi_ready: bool | None = None,
+    ) -> dict[str, Any]:
+        return self._get_streamer().start_play_session(
+            int(file_id),
+            force_reprobe=bool(force_reprobe),
+            probe_runner=probe_runner,
+            vaapi_ready=vaapi_ready,
+        )
+
+    def resolve_direct_stream_file(self, file_id: int) -> tuple[Path, str]:
+        return self._get_streamer().resolve_direct_file(int(file_id))
+
+    def get_hls_asset(self, session_id: str, filename: str) -> tuple[Path, str]:
+        return self._get_streamer().get_hls_file(str(session_id), str(filename))
+
+    def heartbeat_stream_session(self, session_id: str) -> dict[str, Any]:
+        return self._get_streamer().heartbeat(str(session_id))
+
+    def close_stream_session(self, session_id: str) -> dict[str, Any]:
+        return self._get_streamer().close_session(str(session_id))
 
     def create_backup(self) -> dict[str, Any]:
         self._require_writable()

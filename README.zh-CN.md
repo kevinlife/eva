@@ -26,6 +26,7 @@
   - **首页缩略图隐私开关**：顶部导航栏左上角圆形胶卷图标可切换首页缩略图显示（纯内存状态，不写入 `localStorage`）。默认隐藏首页卡片缩略图（不发缩略图请求）并改为紧凑纯文字排版，Pixel Fold / 平板展开双栏右侧内嵌详情封面同步隐藏；点击开启后图标外围亮起柔和光晕并恢复显示图片。单独点开详情抽屉与其他页面不受影响。浏览器标签页 Favicon（`/favicon.svg`）与左上角渐变胶卷品牌图标一致。
   - **一键入库（仅非只读＋标准番号作品显示）**：详情页提供 **「入库」** 按钮与确认窗口，递归扫描 `EVA_INBOX_DIR`（含子目录与散档），检测并阻挡未完成 `.aria2`/`.part`/`.!qb`/`.tmp` 下载档；视频／字幕／`.nfo` 采用完整 **SHA-256 重读校验**搬移至 `JCD_AVS`（三层目录）或 `JCD_FC2`（`FC2` 开头扁平目录），封面分离归档至 `EVA_COVERS` 并建立 WebP 缩略图，略过 `.torrent`/`.url`/`.html`/`.txt` 等杂档且默认勾选清理来源目录／空父层；搬移采用单工 FIFO 后台队列并永久留存于 `mv.db`（`transfer_jobs`），可在 **「搬移任务」** 分页实时监控进度与查询历史逐档明细。
   - **一键磁力下载（仅非只读＋无 NAS 在库作品显示）**：磁力卡片提供 **「Aria2 下载」** 与 **「115lite 下载」** 按钮，点击先弹出二次确认窗口（`POST /api/downloads/submit` 具只读与在库双重防呆）。
+  - **在线播放（串流，仅非只读模式显示）**：直接在浏览器播放 NAS 在库视频，采用四级智能分流（**原画直出** HTTP `206 Partial Content` 512 KB 分块 `Range` 拖拽 → **无损封装 Remux HLS** `-c:v copy` → **Intel VAAPI `h264_vaapi` 硬编实时转码**并支持 `libx264` CPU 自动降级 → **不支持优雅降级**并以纯文本格式记录于 `logs/eva_stream_YYYYMMDD.log`）。自动以 `media_streams` 数据表缓存视频编码与分流策略（依 `size_bytes + mtime_ns` 自动失效），详情页显示编码摘要标签。集成双懒加载播放器引擎：**`西瓜 (xgplayer + xgplayer-hls)`**（默认）与 **`原生 (<video> + hls.js)`**，可在「系统运维 → 系统总览」实时切换（存于 `localStorage`）；播放器挂载于顶层确保 Pixel Fold 折叠／展开不断流，并内置转码并发上限（默认 `2` 路）、15 秒心跳续命、关窗即时释放与 35 秒闲置自动回收。
 - **领域约定与数据不变量**：
   - `_C` 代表中文字幕（`is_ch_sub = 1`）。
   - `_LTX` 代表清晰无码流出（`is_ltx = 1` 且 `is_uncensored = 1`），**磁力最佳排序权重高于一般无码**。
@@ -36,8 +37,9 @@
   - 缩略图缓存存放于 `EVA_THUMB_CACHE_DIR`（`<cover_dir>/.thumbs/`），维持与 `EVA_COVERS` 相同的 **镜像子目录结构**（例：`.thumbs/S/SNOS/SNOS-535/1490442L_C_w560.webp`）。
   - 缩略图 API 支持文件指纹版本参数 `?v=`（带 `?v=` 返回 `public, max-age=604800, immutable`；无 `?v=` 返回 `public, max-age=0, must-revalidate`），原图升级后浏览器立即失效更新；并统一移动／折叠／桌面卡片与详情封面为 `3:2` 比例（`object-top` 对齐防切头）。
 - **只读查询模式（`EVA_READONLY=true` / `--readonly`）**：
-  - 后端所有 `POST` / `PATCH` 与 `/api/ops/hot-facets`、`/api/jobs*`、`/api/pilot/*`、`/api/videos/*/cover-from-url` 一律返回 `403 Forbidden`。
-  - 前端自动隐藏「热门查询」、「搬移任务」、「在线查询」、「编辑／锁定／设为主封面」与「在线备份」按钮，并将「系统运维」切换为「典藏统计」（隐藏单一分页栏）。
+  - 后端所有 `POST` / `PATCH` / `DELETE` 与 `/api/ops/hot-facets`、`/api/jobs*`、`/api/pilot/*`、`/api/videos/*/cover-from-url`、`/api/media/*/play-session`、`/api/media/*/stream`、`/api/stream/*` 一律返回 `403 Forbidden`。
+  - 前端自动隐藏「热门查询」、「搬移任务」、「在线查询」、「播放」按钮、「播放器引擎」开关、「编辑／锁定／设为主封面」与「在线备份」按钮，并将「系统运维」切换为「典藏统计」（隐藏单一分页栏）。
+  - 精简版 `Stage 2 (viewer)` Docker 镜像与 `eva-viewer` 查询包维持零 `ffmpeg` 与零 `eva/services/streamer.py` 依赖。
 
 ### 2. CLI 工具（`eva_cli.py`）
 纯文本输出至 `stdout`；传入 `--logfile`（支持 `{program}`、`{timestamp}`）时逐行镜像写档，`--help` 绝不建立目录或写档。
@@ -84,7 +86,8 @@ docker compose up -d --build
 - 日后更新正式环境：`git pull && docker compose up -d --build`
 - 默认对外端口：**`8788`**（可用 `EVA_PORT` 覆写）
 - 健康检查：`http://<HOST-IP>:8788/api/health`
-- 容器内已内置 `Pillow`，自动支持即时与批量 WebP 缩略图。
+- 容器 `runtime` 阶段已内置 `Pillow`、`ffmpeg` 与 Intel VAAPI 驱动（`intel-media-va-driver-non-free` / `libva-drm2`），支持即时／批量 WebP 缩略图与硬件加速转码。
+- `docker-compose.yml` 挂载 `/dev/dri:/dev/dri` 提供 Intel VAAPI GPU 透传，并透传选填串流参数（`EVA_STREAM_LOG_DIR`、`EVA_HLS_TMP_DIR`、`EVA_MAX_TRANSCODE_SESSIONS`、`EVA_FFMPEG_HWACCEL`、`LIBVA_DRIVER_NAME`）。
 
 ```bash
 # 查看状态与日志
@@ -141,7 +144,7 @@ docker compose -f docker-compose.viewer.yml up -d --build
 
 ## 五、开发与测试
 ```bash
-# 后端与 API 测试（33 项）
+# 后端与 API 测试（40 项）
 python3 -m unittest discover -s tests -v
 
 # 前端组件架构与类型检查（于 web-react/）

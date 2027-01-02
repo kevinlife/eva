@@ -7,6 +7,8 @@ import IntakeModal from './components/IntakeModal';
 import MobileBottomDock from './components/MobileBottomDock';
 import ToastHost from './components/ToastHost';
 import TopNavBar from './components/TopNavBar';
+import VideoPlayerModal from './components/VideoPlayerModal';
+import { usePlayerPrefs } from './hooks/usePlayerPrefs';
 import { useThemePrefs } from './hooks/useThemePrefs';
 import { useToast } from './hooks/useToast';
 import { useVideoDetail } from './hooks/useVideoDetail';
@@ -14,7 +16,7 @@ import { useVideoSearch } from './hooks/useVideoSearch';
 import { useViewportProfile } from './hooks/useViewportProfile';
 import CatalogPage from './pages/CatalogPage';
 import SystemOpsPage from './pages/SystemOpsPage';
-import type { OverviewStatsResponse, VideoPatchPayload } from './types/eva';
+import type { OverviewStatsResponse, PlayMediaTarget, VideoPatchPayload } from './types/eva';
 
 export interface AppShellProps {
   readonly className?: string;
@@ -24,6 +26,7 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const theme = useThemePrefs();
+  const playerPrefs = usePlayerPrefs();
   const viewport = useViewportProfile();
   const { toasts, pushToast, dismissToast, copyText } = useToast();
   const search = useVideoSearch();
@@ -32,6 +35,7 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
   const [overview, setOverview] = useState<OverviewStatsResponse | null>(null);
   const [readonlyMode, setReadonlyMode] = useState(false);
   const [intakeVideoId, setIntakeVideoId] = useState<number | null>(null);
+  const [playingMedia, setPlayingMedia] = useState<PlayMediaTarget | null>(null);
   // 純記憶體狀態（不寫入 localStorage）：預設隱藏首頁所有縮圖
   const [showHomeCovers, setShowHomeCovers] = useState(false);
 
@@ -86,6 +90,15 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
       loadOverview();
     },
     [detailState, search, loadOverview]
+  );
+
+  const handleStreamProbed = useCallback(
+    (videoId: number) => {
+      if (detailState.selectedId === videoId) {
+        detailState.reloadDetail(true);
+      }
+    },
+    [detailState]
   );
 
   const handleSelectActorGlobal = useCallback(
@@ -166,6 +179,7 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
                 onSaveMetadata={handleSaveMetadata}
                 onCoverFilled={handleCoverFilled}
                 onOpenIntake={setIntakeVideoId}
+                onPlayMedia={setPlayingMedia}
                 onCopyText={copyText}
                 onNotify={pushToast}
               />
@@ -178,6 +192,8 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
                 overview={overview}
                 pathMode={theme.pathMode}
                 readonlyMode={readonlyMode}
+                playerEngine={playerPrefs.playerEngine}
+                onChangePlayerEngine={playerPrefs.setPlayerEngine}
                 onRefreshOverview={loadOverview}
                 onOpenVideo={detailState.openVideo}
                 onCopyText={copyText}
@@ -211,16 +227,26 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
         onSaveMetadata={handleSaveMetadata}
         onCoverFilled={handleCoverFilled}
         onOpenIntake={setIntakeVideoId}
+        onPlayMedia={setPlayingMedia}
         onNotify={pushToast}
       />
 
       {!readonlyMode && (
-        <IntakeModal
-          videoId={intakeVideoId}
-          onClose={() => setIntakeVideoId(null)}
-          onCompleted={handleIntakeCompleted}
-          onGoToJobs={() => navigate('/ops?tab=jobs')}
-        />
+        <>
+          <IntakeModal
+            videoId={intakeVideoId}
+            onClose={() => setIntakeVideoId(null)}
+            onCompleted={handleIntakeCompleted}
+            onGoToJobs={() => navigate('/ops?tab=jobs')}
+          />
+          <VideoPlayerModal
+            target={playingMedia}
+            engine={playerPrefs.playerEngine}
+            onChangeEngine={playerPrefs.setPlayerEngine}
+            onClose={() => setPlayingMedia(null)}
+            onStreamProbed={handleStreamProbed}
+          />
+        </>
       )}
 
       <ToastHost toasts={toasts} onDismiss={dismissToast} />

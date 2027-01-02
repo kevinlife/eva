@@ -6,6 +6,20 @@
 
 ## [未發布]
 
+## [2.0.0] - 2027-01-02
+
+### 新增
+
+- 新增 **線上播放（串流）** 功能（僅非唯讀模式啟用；唯讀模式隱藏所有播放與引擎切換介面，且後端串流端點一律回傳 `403 Forbidden`；`Stage 2 (viewer)` 與 `eva-viewer` 精簡查詢包維持零 FFmpeg／零串流依賴）：
+  - **四級智慧分流引擎**（`eva/services/streamer.py`）：
+    1. **原畫直出（Direct Play）**：標準 HTTP `206 Partial Content` 分塊串流（512 KB 塊、支援 `Range` 拖曳與靜默處理 `BrokenPipeError`），零 CPU／GPU 負擔。
+    2. **無損封裝（Remux HLS）**：`.mkv` / `.ts` 等內含 H.264／HEVC 影片採 `-c:v copy` 即時封裝 HLS，4K 大檔亦低負載流暢播放。
+    3. **GPU 優先即時轉碼（Intel VAAPI HLS）**：`.avi` / `.wmv` / `.rmvb` 等老舊格式優先透過 `h264_vaapi` 硬編（CPU 軟解相容所有老格式），初始化失敗時自動降級 `libx264` 軟編備援；內建並發上限（預設 `2` 路）、15 秒心跳續命、關窗即時釋放與 35 秒閒置自動回收。
+    4. **不支援優雅降級與除錯紀錄**：`.iso`、檔案缺失、儲存池離線或解碼失敗時於 UI 顯示友善原因，並以全域純文字格式寫入 `logs/eva_stream_YYYYMMDD.log`。
+  - **編碼快取表（`media_streams`）**：自動建立並快取每支已播放影片的編碼、解析度、時長、策略與失敗原因（依 `size_bytes + mtime_ns` 自動失效），詳情頁同步顯示編碼摘要標籤（如 `1080p · H264 · AAC · 176m`）。
+  - **雙引擎播放器彈窗（`VideoPlayerModal.tsx`）與系統維運開關**：同時整合 **`西瓜 (xgplayer + xgplayer-hls)`**（預設）與 **`原生 (<video> + hls.js)`** 並以動態 `import()` 懶載入（首頁主包零增加），掛載於 `App.tsx` 最外層確保 Pixel Fold 摺疊／展開不斷流；可於「系統維運 → 系統總覽」切換預設引擎（記錄於本裝置 `localStorage`）。
+  - **容器 GPU 支援**：`Dockerfile` 的 `Stage 3 (runtime)` 安裝同源 `ffmpeg` 與 Intel VAAPI 驅動，`docker-compose.yml` 掛載 `/dev/dri:/dev/dri` 並透傳串流選填參數。
+
 ## [1.7.2] - 2027-01-02
 
 ### 修復

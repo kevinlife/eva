@@ -26,6 +26,13 @@ services:
       JAV_PILOT_ENV_PATH: "${JAV_PILOT_CONTAINER_ENV_PATH:-/app/javpilot/.env}"
       JAV_PILOT_AUTH_USERNAME: "${JAV_PILOT_AUTH_USERNAME:-}"
       JAV_PILOT_AUTH_PASSWORD: "${JAV_PILOT_AUTH_PASSWORD:-}"
+      EVA_STREAM_LOG_DIR: /app/logs
+      EVA_HLS_TMP_DIR: /tmp/eva_hls
+      EVA_MAX_TRANSCODE_SESSIONS: "${EVA_MAX_TRANSCODE_SESSIONS:-2}"
+      EVA_FFMPEG_HWACCEL: "${EVA_FFMPEG_HWACCEL:-auto}"
+      LIBVA_DRIVER_NAME: "${LIBVA_DRIVER_NAME:-iHD}"
+    devices:
+      - /dev/dri:/dev/dri
     volumes:
       - ./data:/app/data
       - ./backups:/app/backups

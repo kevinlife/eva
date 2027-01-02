@@ -122,6 +122,10 @@ class EvaSettings:
     extra_roots: list[ExtraRootConfig] = field(default_factory=list)
     inbox_dir: Path = field(default_factory=lambda: Path("/vol1/1000/Aria2"))
     inbox_display_path: str = ""
+    stream_log_dir: Path = field(default_factory=lambda: PROJECT_ROOT / "logs")
+    hls_tmp_dir: Path = field(default_factory=lambda: Path("/tmp/eva_hls"))
+    max_transcode_sessions: int = 2
+    ffmpeg_hwaccel: str = "auto"
 
     def register_secrets(self, logger: EvaLogger) -> None:
         """將所有敏感憑證註冊至日誌遮罩清單，防止意外輸出。"""
@@ -257,4 +261,8 @@ def load_settings(env_file: str | Path | None = None) -> EvaSettings:
         extra_roots=extra_roots,
         inbox_dir=Path(get("EVA_INBOX_DIR", "/vol1/1000/Aria2")).expanduser(),
         inbox_display_path=get("EVA_HOST_INBOX_DIR", ""),
+        stream_log_dir=Path(get("EVA_STREAM_LOG_DIR", str(PROJECT_ROOT / "logs"))).expanduser(),
+        hls_tmp_dir=Path(get("EVA_HLS_TMP_DIR", "/tmp/eva_hls")).expanduser(),
+        max_transcode_sessions=max(1, int(get("EVA_MAX_TRANSCODE_SESSIONS", "2"))),
+        ffmpeg_hwaccel=get("EVA_FFMPEG_HWACCEL", "auto").strip().lower() or "auto",
     )

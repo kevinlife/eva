@@ -5,6 +5,7 @@ import type {
   LayoutMode,
   OverviewStatsResponse,
   PathMode,
+  PlayMediaTarget,
   SearchQueryParams,
   SearchResponse,
   VideoDetailResponse,
@@ -49,6 +50,7 @@ export interface CatalogPageProps {
   readonly onSaveMetadata: (payload: VideoPatchPayload) => Promise<void>;
   readonly onCoverFilled?: (videoId: number) => void;
   readonly onOpenIntake?: (videoId: number) => void;
+  readonly onPlayMedia?: (target: PlayMediaTarget) => void;
   readonly onCopyText: (text: string, label: string) => void;
   readonly onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }
@@ -77,6 +79,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   onSaveMetadata,
   onCoverFilled,
   onOpenIntake,
+  onPlayMedia,
   onCopyText,
   onNotify,
 }) => {
@@ -237,6 +240,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   onSaveMetadata={onSaveMetadata}
                   onCoverFilled={onCoverFilled}
                   onOpenIntake={onOpenIntake}
+                  onPlayMedia={onPlayMedia}
                   onNotify={onNotify}
                 />
               </div>

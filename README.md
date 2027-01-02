@@ -27,6 +27,7 @@ Personal media archive (`mv.db`), multi-source magnet aggregation, append-only p
   - **One-Click Archive Intake (`Intake`, non-read-only + coded works only)**: scans `EVA_INBOX_DIR` (directories and loose files across subdirectories), blocks incomplete `.aria2`/`.part`/`.!qb`/`.tmp` downloads, moves videos/subtitles/`.nfo` with full **SHA-256 re-read verification** into `JCD_AVS` (3-tier layout) or `JCD_FC2` (flat layout for `FC2*`), separates covers into `EVA_COVERS` with WebP thumbnails, skips junk files (`.torrent`/`.url`/`.html`/`.txt`), optionally cleans up source directories, and records permanent progress & history in `transfer_jobs` via a single-worker FIFO background queue.
   - Quality & asset pills (ordered to match backend ranking logic, auto-wrapping across all viewports): **`High-Clarity Uncensored` (`清晰無碼` / `_LTX`) > `4K` > `Uncensored` (`無碼`) > `Chinese Sub` (`中字`) > `Has Cover` (`僅封面`) > `Multi-File` > `Code Only` > `FC2`**.
   - **One-Click Magnet Download (Non-Read-Only + No NAS Stock Only)**: magnet entries on works without active NAS files show **`Aria2 Download`** and **`115lite Download`** buttons with a confirmation modal (`POST /api/downloads/submit`, backed by read-only and in-stock guards).
+  - **Online Video Streaming (Non-Read-Only Only)**: plays active NAS video files directly in the browser with 4-tier smart routing (`Direct Play` HTTP `206 Partial Content` Range streaming in 512 KB chunks → `Remux HLS` `-c:v copy` for H.264/HEVC `.mkv`/`.ts` → Intel VAAPI GPU-accelerated `h264_vaapi` transcode with automatic `libx264` CPU fallback for legacy formats like `.avi`/`.wmv`/`.rmvb` → graceful unsupported/error card with plain-text logs under `logs/eva_stream_YYYYMMDD.log`). Caches probed codec metadata and strategy in `media_streams` (auto-invalidated by `size_bytes + mtime_ns`). Includes dual lazy-loaded player engines — **`xgplayer` + `xgplayer-hls`** (default) and **native `<video>` + `hls.js`** — switchable in **System Ops → Overview** (`localStorage`), with the player modal mounted at the app root so Pixel Fold fold/unfold transitions never interrupt playback. Concurrent transcode sessions are capped (default `2`) with 15s heartbeats, immediate cleanup on close, and a 35s idle reaper.
 - **Domain Rules & Data Invariants**:
   - `_C` indicates Chinese subtitles (`is_ch_sub = 1`).
   - `_LTX` indicates high-clarity leaked uncensored releases (`is_ltx = 1`, `is_uncensored = 1`), ranked **above** standard uncensored entries for best-magnet selection.
@@ -37,8 +38,9 @@ Personal media archive (`mv.db`), multi-source magnet aggregation, append-only p
   - Thumbnail caches under `EVA_THUMB_CACHE_DIR` (`<cover_dir>/.thumbs/`) mirror the exact subdirectory layout (e.g. `.thumbs/S/SNOS/SNOS-535/1490442L_C_w560.webp`).
   - Thumbnail API URLs include a file-fingerprint version parameter `?v=` (`public, max-age=604800, immutable` when `?v=` is present; `public, max-age=0, must-revalidate` otherwise), ensuring upgraded covers immediately invalidate browser caches. All mobile, foldable, desktop card, and detail cover frames use a unified `3:2` ratio with `object-top` alignment to prevent head cropping.
 - **Read-Only Query Mode (`EVA_READONLY=true` / `--readonly`)**:
-  - All `POST`, `PATCH`, `/api/ops/hot-facets`, `/api/jobs*`, `/api/pilot/*`, and `/api/videos/*/cover-from-url` endpoints return `403 Forbidden`.
-  - The frontend automatically hides management controls (Hot Queries, Transfer Jobs, Online Search, Edit/Lock/Set Primary Cover, Online Backup) and renames System Ops to Archive Stats (showing only the stats overview without a tab bar).
+  - All `POST`, `PATCH`, `DELETE`, `/api/ops/hot-facets`, `/api/jobs*`, `/api/pilot/*`, `/api/videos/*/cover-from-url`, `/api/media/*/play-session`, `/api/media/*/stream`, and `/api/stream/*` endpoints return `403 Forbidden`.
+  - The frontend automatically hides management controls (Hot Queries, Transfer Jobs, Online Search, Video Play buttons, Player Engine switch, Edit/Lock/Set Primary Cover, Online Backup) and renames System Ops to Archive Stats (showing only the stats overview without a tab bar).
+  - The minimal `Stage 2 (viewer)` Docker image and `eva-viewer` package stay completely free of `ffmpeg` and `eva/services/streamer.py`.
 
 ### CLI Tool (`eva_cli.py`)
 Plain-text output to `stdout` (no JSON console/log output). Supports `--logfile` with `{program}` and `{timestamp}` placeholders; `--help` never creates directories or log files.
@@ -85,7 +87,8 @@ docker compose up -d --build
 - Upgrade workflow: `git pull && docker compose up -d --build`
 - Default host port: **`8788`** (override with `EVA_PORT`)
 - Health check: `http://<HOST-IP>:8788/api/health`
-- `Pillow` is pre-installed in the image for on-demand and batch WebP thumbnails.
+- `Pillow`, `ffmpeg`, and Intel VAAPI drivers (`intel-media-va-driver-non-free` / `libva-drm2`) are pre-installed in the `runtime` image for thumbnails and hardware-accelerated transcoding.
+- `docker-compose.yml` mounts `/dev/dri:/dev/dri` for Intel VAAPI GPU passthrough and passes through optional streaming variables (`EVA_STREAM_LOG_DIR`, `EVA_HLS_TMP_DIR`, `EVA_MAX_TRANSCODE_SESSIONS`, `EVA_FFMPEG_HWACCEL`, `LIBVA_DRIVER_NAME`).
 
 ```bash
 # Status & logs
@@ -143,7 +146,7 @@ Both `data/mv.db` and `data/thumbs/` are mounted read-only (`:ro`).
 
 ## 5. Development & Testing
 ```bash
-# Backend & API tests (33 tests)
+# Backend & API tests (40 tests)
 python3 -m unittest discover -s tests -v
 
 # Frontend validation & build (inside web-react/)

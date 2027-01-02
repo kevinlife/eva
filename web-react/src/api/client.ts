@@ -11,6 +11,7 @@ import type {
   PilotSearchItem,
   PilotSearchMode,
   PilotSearchResponse,
+  PlaySessionResponse,
   SearchQueryParams,
   SearchResponse,
   TopActorItem,
@@ -210,4 +211,35 @@ export function startPilotImport(payload: {
 
 export function fetchPilotImportStatus(taskId: string): Promise<PilotImportTaskResponse> {
   return requestJson<PilotImportTaskResponse>(`/api/pilot/import/${encodeURIComponent(taskId)}`);
+}
+
+export function createPlaySession(
+  fileId: number,
+  forceReprobe = false
+): Promise<PlaySessionResponse> {
+  return requestJson<PlaySessionResponse>(`/api/media/${fileId}/play-session`, {
+    method: 'POST',
+    body: JSON.stringify({ force_reprobe: forceReprobe }),
+  });
+}
+
+export function heartbeatPlaySession(sessionId: string): Promise<{
+  readonly ok: boolean;
+  readonly session_id: string;
+  readonly running: boolean;
+  readonly strategy: string;
+}> {
+  return requestJson(`/api/stream/${encodeURIComponent(sessionId)}/heartbeat`, {
+    method: 'POST',
+    body: '{}',
+  });
+}
+
+export function closePlaySession(sessionId: string): Promise<void> {
+  return fetch(`${API_BASE}/api/stream/${encodeURIComponent(sessionId)}`, {
+    method: 'DELETE',
+    keepalive: true,
+  })
+    .then(() => undefined)
+    .catch(() => undefined);
 }

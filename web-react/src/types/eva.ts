@@ -135,7 +135,62 @@ export interface MediaFileItem {
   readonly first_seen_at: string | null;
   readonly last_seen_at: string | null;
   readonly cover_ver?: string | null;
+  readonly stream_info?: MediaStreamInfo | null;
   readonly paths: RenderedPaths;
+}
+
+export type PlayerEngine = 'xgplayer' | 'native';
+export type StreamStrategy =
+  | 'direct'
+  | 'remux_hls'
+  | 'transcode_gpu_hls'
+  | 'transcode_cpu_hls'
+  | 'unsupported';
+
+export interface MediaStreamInfo {
+  readonly file_id: number;
+  readonly size_bytes?: number | null;
+  readonly mtime_ns?: number | null;
+  readonly container_format?: string | null;
+  readonly duration_sec?: number | null;
+  readonly bitrate_kbps?: number | null;
+  readonly width?: number | null;
+  readonly height?: number | null;
+  readonly video_codec?: string | null;
+  readonly video_profile?: string | null;
+  readonly pix_fmt?: string | null;
+  readonly fps?: number | null;
+  readonly audio_codec?: string | null;
+  readonly audio_channels?: number | null;
+  readonly audio_sample_rate?: number | null;
+  readonly play_strategy?: StreamStrategy | null;
+  readonly probe_status?: string;
+  readonly probe_error?: string | null;
+  readonly probed_at?: string | null;
+}
+
+export interface PlaySessionResponse {
+  readonly playable: boolean;
+  readonly file_id: number;
+  readonly video_id: number;
+  readonly canonical_code: string | null;
+  readonly filename: string;
+  readonly strategy: StreamStrategy;
+  readonly mode_label: string;
+  readonly cache_hit: boolean;
+  readonly stream_url: string | null;
+  readonly session_id: string | null;
+  readonly mime_type: string | null;
+  readonly reason: string | null;
+  readonly log_file: string | null;
+  readonly stream_info: MediaStreamInfo | null;
+}
+
+export interface PlayMediaTarget {
+  readonly file_id: number;
+  readonly video_id: number;
+  readonly canonical_code: string | null;
+  readonly filename: string;
 }
 
 export interface PhysicalLocationItem {

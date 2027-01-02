@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import type { PathMode, VideoDetailResponse, VideoPatchPayload } from '../types/eva';
+import type { PathMode, PlayMediaTarget, VideoDetailResponse, VideoPatchPayload } from '../types/eva';
 import DetailInspector from './DetailInspector';
 
 export interface DetailDrawerProps {
@@ -16,6 +16,7 @@ export interface DetailDrawerProps {
   readonly onSaveMetadata: (payload: VideoPatchPayload) => Promise<void>;
   readonly onCoverFilled?: (videoId: number) => void;
   readonly onOpenIntake?: (videoId: number) => void;
+  readonly onPlayMedia?: (target: PlayMediaTarget) => void;
   readonly onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }
 
@@ -33,6 +34,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
   onSaveMetadata,
   onCoverFilled,
   onOpenIntake,
+  onPlayMedia,
   onNotify,
 }) => {
   useEffect(() => {
@@ -75,6 +77,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
           onSaveMetadata={onSaveMetadata}
           onCoverFilled={onCoverFilled}
           onOpenIntake={onOpenIntake}
+          onPlayMedia={onPlayMedia}
           onNotify={onNotify}
         />
       </div>

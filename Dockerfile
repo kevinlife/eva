@@ -28,15 +28,26 @@ COPY --from=frontend-builder /app/web-react/dist ./web-react/dist
 EXPOSE 8787
 CMD ["python3", "-m", "eva.web.server", "--readonly", "--host", "0.0.0.0", "--port", "8787"]
 
-# Stage 3 (預設): 完整管理版映像（含 Pillow WebP 縮圖快取與 CLI 工具）
+# Stage 3 (預設): 完整管理版映像（含 Pillow WebP 縮圖快取、FFmpeg + Intel VAAPI GPU 串流與 CLI 工具）
 FROM python:3.11-slim AS runtime
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     EVA_HOST=0.0.0.0 \
-    EVA_PORT=8787
+    EVA_PORT=8787 \
+    LIBVA_DRIVER_NAME=iHD
 
-RUN pip install --no-cache-dir pillow>=10.4.0
+RUN set -eux; \
+    if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
+      sed -i 's/Components: main$/Components: main contrib non-free non-free-firmware/' /etc/apt/sources.list.d/debian.sources; \
+    elif [ -f /etc/apt/sources.list ]; then \
+      sed -i 's/ main$/ main contrib non-free non-free-firmware/g' /etc/apt/sources.list; \
+    fi; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends ffmpeg libva-drm2 vainfo; \
+    (apt-get install -y --no-install-recommends intel-media-va-driver-non-free || apt-get install -y --no-install-recommends intel-media-va-driver); \
+    rm -rf /var/lib/apt/lists/*; \
+    pip install --no-cache-dir pillow>=10.4.0
 
 COPY eva/ ./eva/
 COPY eva_cli.py start_web.sh ./

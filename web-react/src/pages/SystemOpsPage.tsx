@@ -10,6 +10,7 @@ import {
   Flame,
   FolderInput,
   Globe,
+  Play,
   RefreshCw,
   Wrench,
   XCircle,
@@ -19,7 +20,7 @@ import HotQueryPanel from '../components/HotQueryPanel';
 import OnlineSearchPanel from '../components/OnlineSearchPanel';
 import TransferJobsPanel from '../components/TransferJobsPanel';
 import { formatBytes, formatNumber } from '../data/mockData';
-import type { OverviewStatsResponse, PathMode } from '../types/eva';
+import type { OverviewStatsResponse, PathMode, PlayerEngine } from '../types/eva';
 
 type OpsTab = 'overview' | 'hot' | 'jobs' | 'online';
 
@@ -27,6 +28,8 @@ export interface SystemOpsPageProps {
   readonly overview: OverviewStatsResponse | null;
   readonly pathMode: PathMode;
   readonly readonlyMode?: boolean;
+  readonly playerEngine?: PlayerEngine;
+  readonly onChangePlayerEngine?: (engine: PlayerEngine) => void;
   readonly onRefreshOverview: () => void;
   readonly onOpenVideo: (videoId: number) => void;
   readonly onCopyText: (text: string, label: string) => void;
@@ -36,6 +39,8 @@ export interface SystemOpsPageProps {
 export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
   overview,
   readonlyMode = false,
+  playerEngine = 'xgplayer',
+  onChangePlayerEngine,
   onRefreshOverview,
   onOpenVideo,
   onNotify,
@@ -257,6 +262,56 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {/* 線上播放器引擎設定（僅非唯讀模式顯示；設定保存於本裝置瀏覽器） */}
+            {!readonlyMode && onChangePlayerEngine && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-theme-input border border-hairline bg-subtle/45 px-4 py-3 text-xs dark:border-hairline dark:bg-subtle/45">
+                <div className="flex items-center gap-2">
+                  <Play className="h-4 w-4 text-accent dark:text-accent" />
+                  <div>
+                    <div className="font-semibold text-ink dark:text-ink">線上播放器引擎</div>
+                    <div className="text-[11px] text-ink-muted dark:text-ink-muted">
+                      預設西瓜播放器（行動端／Pixel Fold 手勢佳）；僅套用於本裝置瀏覽器。
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="線上播放器引擎選擇"
+                  className="flex items-center rounded-theme-pill border border-hairline bg-surface p-0.5 dark:border-hairline dark:bg-surface"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChangePlayerEngine('xgplayer');
+                      onNotify('已切換為西瓜播放器（xgplayer）', 'success');
+                    }}
+                    className={`tactile-press rounded-theme-pill px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                      playerEngine === 'xgplayer'
+                        ? 'bg-accent text-white shadow-theme-btn dark:bg-accent dark:text-canvas'
+                        : 'text-ink-muted hover:text-ink dark:text-ink-muted dark:hover:text-ink'
+                    }`}
+                  >
+                    西瓜 (xgplayer)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChangePlayerEngine('native');
+                      onNotify('已切換為原生播放器（hls.js）', 'success');
+                    }}
+                    className={`tactile-press rounded-theme-pill px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                      playerEngine === 'native'
+                        ? 'bg-accent text-white shadow-theme-btn dark:bg-accent dark:text-canvas'
+                        : 'text-ink-muted hover:text-ink dark:text-ink-muted dark:hover:text-ink'
+                    }`}
+                  >
+                    原生 (hls.js)
+                  </button>
+                </div>
               </div>
             )}
           </section>

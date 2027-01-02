@@ -18,6 +18,11 @@ from eva.core.settings import EvaSettings, PROJECT_ROOT, load_settings
 
 _VIDEO_ID_RE = re.compile(r"^/api/videos/(\d+)$")
 _MEDIA_THUMB_RE = re.compile(r"^/api/media/(\d+)/thumb$")
+_MEDIA_PLAY_SESSION_RE = re.compile(r"^/api/media/(\d+)/play-session$")
+_MEDIA_STREAM_RE = re.compile(r"^/api/media/(\d+)/stream$")
+_STREAM_ASSET_RE = re.compile(r"^/api/stream/([A-Za-z0-9_]+)/([A-Za-z0-9_.-]+)$")
+_STREAM_HEARTBEAT_RE = re.compile(r"^/api/stream/([A-Za-z0-9_]+)/heartbeat$")
+_STREAM_SESSION_RE = re.compile(r"^/api/stream/([A-Za-z0-9_]+)$")
 _VIDEO_INTAKE_PREVIEW_RE = re.compile(r"^/api/videos/(\d+)/intake-preview$")
 _VIDEO_INTAKE_RE = re.compile(r"^/api/videos/(\d+)/intake$")
 _VIDEO_COVER_FILL_RE = re.compile(r"^/api/videos/(\d+)/cover-from-url$")
@@ -61,6 +66,13 @@ class EvaHTTPServer(ThreadingHTTPServer):
         self.logger = logger
         super().__init__(server_address, EvaRequestHandler)
 
+    def server_close(self) -> None:
+        try:
+            self.service.shutdown_streams()
+        except Exception:
+            pass
+        super().server_close()
+
 
 class EvaRequestHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -92,8 +104,8 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, If-None-Match")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, If-None-Match, Range")
         if use_gzip:
             self.send_header("Content-Encoding", "gzip")
             self.send_header("Vary", "Accept-Encoding")
@@ -103,6 +115,83 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(payload)
+
+    def _send_file_range(
+        self,
+        file_path: Path,
+        content_type: str,
+        *,
+        extra_headers: dict[str, str] | None = None,
+    ) -> None:
+        """分塊串流檔案並支援標準 HTTP 206 Partial Content（Range）。"""
+        total_size = int(file_path.stat().st_size)
+        range_hdr = (self.headers.get("Range") or "").strip()
+        start = 0
+        end = total_size - 1
+        status = HTTPStatus.OK
+
+        if range_hdr and total_size > 0:
+            m = re.match(r"^bytes=(\d*)-(\d*)$", range_hdr)
+            if not m or (not m.group(1) and not m.group(2)):
+                self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                self.send_header("Content-Range", f"bytes */{total_size}")
+                self.send_header("Content-Length", "0")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                return
+            if m.group(1) and m.group(2):
+                start = int(m.group(1))
+                end = int(m.group(2))
+            elif m.group(1):
+                start = int(m.group(1))
+                end = total_size - 1
+            else:
+                suffix = int(m.group(2))
+                start = max(0, total_size - suffix)
+                end = total_size - 1
+
+            if start >= total_size or end < start:
+                self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                self.send_header("Content-Range", f"bytes */{total_size}")
+                self.send_header("Content-Length", "0")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                return
+            end = min(end, total_size - 1)
+            status = HTTPStatus.PARTIAL_CONTENT
+
+        content_len = 0 if total_size == 0 else (end - start + 1)
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(content_len))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, If-None-Match, Range")
+        if status == HTTPStatus.PARTIAL_CONTENT:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{total_size}")
+        if extra_headers:
+            for k, v in extra_headers.items():
+                self.send_header(k, v)
+        self.end_headers()
+
+        if self.command == "HEAD" or content_len == 0:
+            return
+
+        chunk_size = 512 * 1024
+        remaining = content_len
+        try:
+            with file_path.open("rb") as fh:
+                fh.seek(start)
+                while remaining > 0:
+                    data = fh.read(min(chunk_size, remaining))
+                    if not data:
+                        break
+                    self.wfile.write(data)
+                    remaining -= len(data)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # 瀏覽器拖曳進度條或關閉播放器時會主動中斷舊連線，屬正常行為
+            return
 
     def _send_json(self, status: int, data: Any) -> None:
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -197,6 +286,33 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                     self._send_error_json(HTTPStatus.NOT_FOUND, "找不到指定的作品")
                     return
                 self._send_json(HTTPStatus.OK, detail)
+                return
+
+            m_stream = _MEDIA_STREAM_RE.match(path)
+            if m_stream:
+                if srv.service.readonly:
+                    self._send_error_json(HTTPStatus.FORBIDDEN, "目前為唯讀查詢模式，已停用線上播放功能")
+                    return
+                try:
+                    file_path, mime = srv.service.resolve_direct_stream_file(int(m_stream.group(1)))
+                except FileNotFoundError as exc:
+                    self._send_error_json(HTTPStatus.NOT_FOUND, str(exc))
+                    return
+                self._send_file_range(file_path, mime, extra_headers={"Cache-Control": "no-store"})
+                return
+
+            m_hls = _STREAM_ASSET_RE.match(path)
+            if m_hls:
+                if srv.service.readonly:
+                    self._send_error_json(HTTPStatus.FORBIDDEN, "目前為唯讀查詢模式，已停用線上播放功能")
+                    return
+                try:
+                    asset_path, mime = srv.service.get_hls_asset(m_hls.group(1), m_hls.group(2))
+                except FileNotFoundError as exc:
+                    self._send_error_json(HTTPStatus.NOT_FOUND, str(exc))
+                    return
+                cache_ctrl = "no-store" if asset_path.name.endswith(".m3u8") else "public, max-age=3600"
+                self._send_file_range(asset_path, mime, extra_headers={"Cache-Control": cache_ctrl})
                 return
 
             m_thumb = _MEDIA_THUMB_RE.match(path)
@@ -405,6 +521,22 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, res)
                 return
 
+            m_ps = _MEDIA_PLAY_SESSION_RE.match(path)
+            if m_ps:
+                payload = self._read_json_body()
+                res = srv.service.create_play_session(
+                    int(m_ps.group(1)),
+                    force_reprobe=bool(payload.get("force_reprobe", False)),
+                )
+                self._send_json(HTTPStatus.OK, res)
+                return
+
+            m_hb = _STREAM_HEARTBEAT_RE.match(path)
+            if m_hb:
+                res = srv.service.heartbeat_stream_session(m_hb.group(1))
+                self._send_json(HTTPStatus.OK, res)
+                return
+
             self._send_error_json(HTTPStatus.NOT_FOUND, f"未知 POST 端點：{path}")
         except PermissionError as exc:
             self._send_error_json(HTTPStatus.FORBIDDEN, str(exc))
@@ -416,6 +548,27 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
             self._send_error_json(HTTPStatus.BAD_GATEWAY, str(exc))
         except Exception as exc:
             srv.logger.error(f"處理 POST {path} 發生例外：{type(exc).__name__}: {exc}")
+            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "伺服器內部錯誤")
+
+    def do_DELETE(self) -> None:
+        srv: EvaHTTPServer = self.server  # type: ignore[assignment]
+        if srv.service.readonly:
+            self._send_error_json(HTTPStatus.FORBIDDEN, "目前為唯讀查詢模式，已停用線上播放功能")
+            return
+        path = unquote(urlparse(self.path).path)
+        try:
+            m_sess = _STREAM_SESSION_RE.match(path)
+            if m_sess:
+                res = srv.service.close_stream_session(m_sess.group(1))
+                self._send_json(HTTPStatus.OK, res)
+                return
+            self._send_error_json(HTTPStatus.NOT_FOUND, f"未知 DELETE 端點：{path}")
+        except PermissionError as exc:
+            self._send_error_json(HTTPStatus.FORBIDDEN, str(exc))
+        except LookupError as exc:
+            self._send_error_json(HTTPStatus.NOT_FOUND, str(exc))
+        except Exception as exc:
+            srv.logger.error(f"處理 DELETE {path} 發生例外：{type(exc).__name__}: {exc}")
             self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "伺服器內部錯誤")
 
     def _serve_static(self, req_path: str) -> None:
