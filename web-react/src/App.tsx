@@ -38,6 +38,8 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
   const [promoteVideoId, setPromoteVideoId] = useState<number | null>(null);
   const [intakeVideoId, setIntakeVideoId] = useState<number | null>(null);
   const [triageVersion, setTriageVersion] = useState(0);
+  // 純記憶體狀態（不寫入 localStorage）：預設隱藏首頁所有縮圖
+  const [showHomeCovers, setShowHomeCovers] = useState(false);
 
   const loadOverview = useCallback(() => {
     fetchOverviewStats()
@@ -131,6 +133,8 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
         overview={overview}
         scanRunning={Boolean(scanner.status?.running)}
         readonlyMode={readonlyMode}
+        showHomeCovers={showHomeCovers}
+        onToggleHomeCovers={() => setShowHomeCovers((v) => !v)}
         onToggleColorMode={theme.toggleColorMode}
         onChangePathMode={theme.setPathMode}
       />
@@ -156,6 +160,7 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
                 detailSaving={detailState.saving}
                 detailError={detailState.error}
                 readonlyMode={readonlyMode}
+                showHomeCovers={showHomeCovers}
                 onUpdateFilter={search.updateFilter}
                 onResetFilters={search.resetFilters}
                 onChangeLayoutMode={theme.setLayoutMode}

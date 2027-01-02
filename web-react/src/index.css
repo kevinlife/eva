@@ -129,12 +129,29 @@ html.dark .rhapsody-orb-stage {
 
 .rhapsody-orb-badge {
   animation: rhapsodyOrbPulse 6s ease-in-out infinite;
+  transition: box-shadow 0.25s ease;
   background: radial-gradient(
     circle at 30% 30%,
     rgb(var(--color-accent) / 0.95),
     rgb(var(--color-stock) / 0.85) 58%,
     rgb(var(--color-ltx) / 0.9)
   );
+}
+
+.rhapsody-orb-badge-glow {
+  box-shadow:
+    0 0 0 3px rgb(var(--color-surface) / 0.95),
+    0 0 0 5px rgb(var(--color-accent) / 0.6),
+    0 0 16px 4px rgb(var(--color-accent) / 0.55),
+    0 0 28px 6px rgb(var(--color-stock) / 0.35);
+}
+
+html.dark .rhapsody-orb-badge-glow {
+  box-shadow:
+    0 0 0 3px rgb(var(--color-surface) / 0.95),
+    0 0 0 5px rgb(var(--color-accent) / 0.72),
+    0 0 18px 5px rgb(var(--color-accent) / 0.6),
+    0 0 30px 7px rgb(var(--color-ltx) / 0.4);
 }
 
 /* 細膩微擬物按壓回饋 */

@@ -20,6 +20,8 @@ export interface TopNavBarProps {
   readonly overview: OverviewStatsResponse | null;
   readonly scanRunning: boolean;
   readonly readonlyMode?: boolean;
+  readonly showHomeCovers: boolean;
+  readonly onToggleHomeCovers: () => void;
   readonly onToggleColorMode: () => void;
   readonly onChangePathMode: (mode: PathMode) => void;
 }
@@ -30,21 +32,36 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
   overview,
   scanRunning,
   readonlyMode = false,
+  showHomeCovers,
+  onToggleHomeCovers,
   onToggleColorMode,
   onChangePathMode,
 }) => {
   return (
     <header className="sticky top-0 z-30 w-full px-3 pt-2.5 sm:px-5 sm:pt-3">
       <div className="mx-auto flex max-w-stage items-center justify-between gap-2 rounded-theme-card border border-hairline bg-surface/85 px-3.5 py-2.5 shadow-theme-card backdrop-blur-xl transition-all dark:border-hairline dark:bg-surface/85 sm:px-5">
-        {/* 品牌 Logo（點擊隨時返回首頁） */}
-        <Link
-          to="/"
-          className="group flex min-w-0 items-center gap-2.5 focus:outline-none"
-        >
-          <span className="rhapsody-orb-badge flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white shadow-theme-btn">
+        {/* 左側控制：圓形膠捲圖標切換首頁縮圖顯示；品牌文字點擊返回首頁 */}
+        <div className="flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onToggleHomeCovers}
+            aria-pressed={showHomeCovers}
+            aria-label={showHomeCovers ? '隱藏首頁縮圖' : '顯示首頁縮圖'}
+            title={
+              showHomeCovers
+                ? '已顯示首頁縮圖（點擊隱藏）'
+                : '已隱藏首頁縮圖（點擊顯示）'
+            }
+            className={`rhapsody-orb-badge tactile-press flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white focus:outline-none ${
+              showHomeCovers ? 'rhapsody-orb-badge-glow' : 'shadow-theme-btn'
+            }`}
+          >
             <Film className="h-4 w-4" />
-          </span>
-          <div className="min-w-0">
+          </button>
+          <Link
+            to="/"
+            className="group min-w-0 focus:outline-none"
+          >
             <div className="truncate font-display text-base font-bold tracking-tight text-ink transition-colors group-hover:text-accent dark:text-ink sm:text-lg">
               {APP_BRAND.title}
             </div>
@@ -55,8 +72,8 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
                   )} NAS`
                 : APP_BRAND.subtitleHealing}
             </div>
-          </div>
-        </Link>
+          </Link>
+        </div>
 
         {/* 右側控制列：路徑格式、亮暗模式、系統維運 */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">

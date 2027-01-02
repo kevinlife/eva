@@ -10,6 +10,7 @@ export interface VideoCardProps {
   readonly variant: 'grid' | 'list' | 'mobile';
   readonly pathMode: PathMode;
   readonly selected?: boolean;
+  readonly showCover?: boolean;
   readonly onSelect: (videoId: number) => void;
   readonly onSelectActor: (actorName: string) => void;
   readonly onCopyText: (text: string, label: string) => void;
@@ -20,6 +21,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
   variant,
   pathMode,
   selected = false,
+  showCover = true,
   onSelect,
   onSelectActor,
   onCopyText,
@@ -76,22 +78,24 @@ export const VideoCard: React.FC<VideoCardProps> = ({
             : 'border-hairline hover:border-accent/40 dark:border-hairline'
         }`}
       >
-        <div
-          className={`relative shrink-0 overflow-hidden rounded-theme-media bg-subtle dark:bg-subtle ${
-            isMobile ? 'aspect-[3/2] w-28' : 'aspect-[3/2] w-28 sm:w-32'
-          }`}
-        >
-          <CoverImage
-            coverFileId={item.primary_cover_file_id}
-            coverVer={item.primary_cover_ver}
-            webCoverUrl={item.web_cover_url}
-            canonicalCode={item.canonical_code}
-            subtitle={item.nas_roots[0] || null}
-            width={320}
-            alt={item.title || codeLabel}
-            className="h-full w-full group-hover:scale-105"
-          />
-        </div>
+        {showCover && (
+          <div
+            className={`relative shrink-0 overflow-hidden rounded-theme-media bg-subtle dark:bg-subtle ${
+              isMobile ? 'aspect-[3/2] w-28' : 'aspect-[3/2] w-28 sm:w-32'
+            }`}
+          >
+            <CoverImage
+              coverFileId={item.primary_cover_file_id}
+              coverVer={item.primary_cover_ver}
+              webCoverUrl={item.web_cover_url}
+              canonicalCode={item.canonical_code}
+              subtitle={item.nas_roots[0] || null}
+              width={320}
+              alt={item.title || codeLabel}
+              className="h-full w-full group-hover:scale-105"
+            />
+          </div>
+        )}
 
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -194,42 +198,64 @@ export const VideoCard: React.FC<VideoCardProps> = ({
           : 'border-hairline hover:-translate-y-0.5 hover:border-accent/45 dark:border-hairline'
       }`}
     >
-      {/* 封面圖框 */}
-      <div className="relative aspect-[3/2] w-full overflow-hidden rounded-theme-media bg-subtle dark:bg-subtle">
-        <CoverImage
-          coverFileId={item.primary_cover_file_id}
-          coverVer={item.primary_cover_ver}
-          webCoverUrl={item.web_cover_url}
-          canonicalCode={item.canonical_code}
-          subtitle={item.nas_roots.join(' · ') || null}
-          width={560}
-          alt={item.title || codeLabel}
-          className="h-full w-full group-hover:scale-105"
-        />
+      {showCover ? (
+        /* 封面圖框 */
+        <div className="relative aspect-[3/2] w-full overflow-hidden rounded-theme-media bg-subtle dark:bg-subtle">
+          <CoverImage
+            coverFileId={item.primary_cover_file_id}
+            coverVer={item.primary_cover_ver}
+            webCoverUrl={item.web_cover_url}
+            canonicalCode={item.canonical_code}
+            subtitle={item.nas_roots.join(' · ') || null}
+            width={560}
+            alt={item.title || codeLabel}
+            className="h-full w-full group-hover:scale-105"
+          />
 
-        {/* 左上番號膠囊 */}
-        <span className="absolute left-2.5 top-2.5 rounded-theme-pill border border-hairline/40 bg-surface/90 px-2.5 py-0.5 font-mono text-xs font-semibold tracking-wide text-ink shadow-sm backdrop-blur-md dark:bg-canvas/85 dark:text-ink">
-          {codeLabel}
-        </span>
-
-        {/* 右上評分或在庫綠點 */}
-        {item.max_rating != null ? (
-          <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-theme-pill border border-gold/40 bg-canvas/85 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-gold backdrop-blur-md dark:bg-canvas/85 dark:text-gold">
-            <Star className="h-3 w-3 fill-current" />
-            {item.max_rating.toFixed(2)}
+          {/* 左上番號膠囊 */}
+          <span className="absolute left-2.5 top-2.5 rounded-theme-pill border border-hairline/40 bg-surface/90 px-2.5 py-0.5 font-mono text-xs font-semibold tracking-wide text-ink shadow-sm backdrop-blur-md dark:bg-canvas/85 dark:text-ink">
+            {codeLabel}
           </span>
-        ) : (
-          item.has_nas_stock && (
-            <span
-              title="NAS 在庫"
-              className="absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-stock ring-4 ring-surface/80 dark:bg-stock dark:ring-canvas/70"
-            />
-          )
-        )}
-      </div>
+
+          {/* 右上評分或在庫綠點 */}
+          {item.max_rating != null ? (
+            <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-theme-pill border border-gold/40 bg-canvas/85 px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-gold backdrop-blur-md dark:bg-canvas/85 dark:text-gold">
+              <Star className="h-3 w-3 fill-current" />
+              {item.max_rating.toFixed(2)}
+            </span>
+          ) : (
+            item.has_nas_stock && (
+              <span
+                title="NAS 在庫"
+                className="absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-stock ring-4 ring-surface/80 dark:bg-stock dark:ring-canvas/70"
+              />
+            )
+          )}
+        </div>
+      ) : (
+        /* 無圖緊湊標頭列：保留番號、評分與在庫狀態 */
+        <div className="flex items-center justify-between gap-2 px-1 pt-0.5">
+          <span className="rounded-theme-pill border border-hairline/60 bg-subtle px-2.5 py-0.5 font-mono text-xs font-semibold tracking-wide text-accent dark:border-hairline dark:bg-subtle dark:text-accent">
+            {codeLabel}
+          </span>
+          {item.max_rating != null ? (
+            <span className="inline-flex items-center gap-1 rounded-theme-pill border border-gold/40 bg-gold-soft px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-gold dark:bg-gold-soft dark:text-gold">
+              <Star className="h-3 w-3 fill-current" />
+              {item.max_rating.toFixed(2)}
+            </span>
+          ) : (
+            item.has_nas_stock && (
+              <span
+                title="NAS 在庫"
+                className="h-2.5 w-2.5 rounded-full bg-stock ring-2 ring-stock-soft dark:bg-stock dark:ring-stock-soft"
+              />
+            )
+          )}
+        </div>
+      )}
 
       {/* 卡片資訊主體 */}
-      <div className="mt-3 flex flex-1 flex-col gap-2 px-1">
+      <div className={`${showCover ? 'mt-3' : 'mt-2'} flex flex-1 flex-col gap-2 px-1`}>
         <VideoBadges
           hasNasStock={item.has_nas_stock}
           hasMagnet={item.has_magnet}

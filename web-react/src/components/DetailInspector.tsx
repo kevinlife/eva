@@ -47,6 +47,7 @@ export interface DetailInspectorProps {
   readonly pathMode: PathMode;
   readonly showCloseButton?: boolean;
   readonly readonlyMode?: boolean;
+  readonly hideCover?: boolean;
   readonly onClose?: () => void;
   readonly onSelectActor: (actorName: string) => void;
   readonly onCopyText: (text: string, label: string) => void;
@@ -64,6 +65,7 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
   pathMode,
   showCloseButton = false,
   readonlyMode = false,
+  hideCover = false,
   onClose,
   onSelectActor,
   onCopyText,
@@ -311,7 +313,8 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
           </div>
         )}
 
-        {/* 主封面與多圖縮圖條 */}
+        {/* 主封面與多圖縮圖條（首頁雙欄關閉縮圖時同步隱藏） */}
+        {!hideCover && (
         <div className="space-y-2.5">
           <div className="relative aspect-[3/2] w-full overflow-hidden rounded-theme-media border border-hairline bg-subtle dark:border-hairline dark:bg-subtle">
             <CoverImage
@@ -362,6 +365,7 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
             </div>
           )}
         </div>
+        )}
 
         {/* 標題與徽章 / 或內嵌編輯表單 */}
         {editing ? (

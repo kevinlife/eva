@@ -32,6 +32,7 @@ export interface CatalogPageProps {
   readonly detailSaving: boolean;
   readonly detailError: string | null;
   readonly readonlyMode?: boolean;
+  readonly showHomeCovers?: boolean;
   readonly onUpdateFilter: <K extends keyof SearchQueryParams>(
     key: K,
     value: SearchQueryParams[K]
@@ -61,6 +62,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   detailSaving,
   detailError,
   readonlyMode = false,
+  showHomeCovers = false,
   onUpdateFilter,
   onResetFilters,
   onChangeLayoutMode,
@@ -183,6 +185,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                     variant="list"
                     pathMode={pathMode}
                     selected={selectedVideoId === item.video_id}
+                    showCover={showHomeCovers}
                     onSelect={onOpenVideo}
                     onSelectActor={handleSelectActor}
                     onCopyText={onCopyText}
@@ -217,6 +220,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   error={detailError}
                   pathMode={pathMode}
                   readonlyMode={readonlyMode}
+                  hideCover={!showHomeCovers}
                   onSelectActor={handleSelectActor}
                   onCopyText={onCopyText}
                   onSaveMetadata={onSaveMetadata}
@@ -246,7 +250,11 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 <div
                   key={n}
                   className={`animate-pulse rounded-theme-card border border-hairline bg-surface/70 dark:border-hairline dark:bg-surface/70 ${
-                    effectiveCardVariant === 'grid' ? 'h-72' : 'h-28'
+                    effectiveCardVariant === 'grid'
+                      ? showHomeCovers
+                        ? 'h-72'
+                        : 'h-44'
+                      : 'h-28'
                   }`}
                 />
               ))}
@@ -266,6 +274,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   variant={effectiveCardVariant}
                   pathMode={pathMode}
                   selected={selectedVideoId === item.video_id}
+                  showCover={showHomeCovers}
                   onSelect={onOpenVideo}
                   onSelectActor={handleSelectActor}
                   onCopyText={onCopyText}
