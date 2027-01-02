@@ -6,6 +6,8 @@ import http.cookiejar
 import json
 import os
 from pathlib import Path
+import re
+import struct
 import time
 import urllib.error
 import urllib.request
@@ -15,18 +17,112 @@ DEFAULT_UA = (
     "(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
 )
 
+_JAVBUS_THUMB_RE = re.compile(
+    r"(https?://[^/]+/pics/)thumb/([^/.?#]+)\.(jpg|jpeg|png|webp)(\?.*)?$",
+    re.IGNORECASE,
+)
+_FC2_THUMB_RE = re.compile(
+    r"https?://contents-thumbnail\d*\.fc2\.com/w\d+/(storage\d+\.contents\.fc2\.com/.+)$",
+    re.IGNORECASE,
+)
 
-def is_valid_image_bytes(data: bytes, min_bytes: int = 5120) -> tuple[bool, str]:
-    """驗證圖片 magic bytes 與最小檔案大小，防止存入錯誤頁或防盜鏈占位圖。"""
+
+def upgrade_cover_url(url: str) -> str:
+    """將已知的縮圖網址自動升級為高解析度大圖網址。
+
+    目前支援：
+    - JavBus: /pics/thumb/{id}.jpg -> /pics/cover/{id}_b.jpg
+    - FC2: contents-thumbnail2.fc2.com/w276/storage*.contents.fc2.com/... -> https://storage*.contents.fc2.com/...
+    """
+    raw = str(url or "").strip()
+    if not raw:
+        return raw
+    m = _JAVBUS_THUMB_RE.match(raw)
+    if m:
+        prefix, img_id, ext, qs = m.groups()
+        return f"{prefix}cover/{img_id}_b.{ext}{qs or ''}"
+    m_fc2 = _FC2_THUMB_RE.match(raw)
+    if m_fc2:
+        return f"https://{m_fc2.group(1)}"
+    return raw
+
+
+def get_image_dimensions(data: bytes) -> tuple[int, int] | None:
+    """純標準函式庫解析 JPEG / PNG / WebP 寬高，失敗回傳 None。"""
+    if not data or len(data) < 16:
+        return None
+    # PNG
+    if data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) >= 24:
+        w, h = struct.unpack(">II", data[16:24])
+        return (int(w), int(h)) if w > 0 and h > 0 else None
+    # JPEG
+    if data[:2] == b"\xff\xd8":
+        i = 2
+        n = len(data)
+        while i < n:
+            if data[i] != 0xFF:
+                break
+            while i < n and data[i] == 0xFF:
+                i += 1
+            if i >= n:
+                break
+            marker = data[i]
+            i += 1
+            if marker in (0xD8, 0xD9):
+                continue
+            if i + 2 > n:
+                break
+            seg_len = struct.unpack(">H", data[i : i + 2])[0]
+            if marker in (0xC0, 0xC1, 0xC2):
+                if i + 7 <= n:
+                    h, w = struct.unpack(">HH", data[i + 3 : i + 7])
+                    return (int(w), int(h)) if w > 0 and h > 0 else None
+                break
+            if seg_len < 2:
+                break
+            i += seg_len
+        return None
+    # WebP
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP" and len(data) >= 30:
+        chunk = data[12:16]
+        if chunk == b"VP8X" and len(data) >= 30:
+            w = 1 + int.from_bytes(data[24:27], "little")
+            h = 1 + int.from_bytes(data[27:30], "little")
+            return (w, h)
+        if chunk == b"VP8 " and len(data) >= 30:
+            w = struct.unpack("<H", data[26:28])[0] & 0x3FFF
+            h = struct.unpack("<H", data[28:30])[0] & 0x3FFF
+            return (int(w), int(h)) if w > 0 and h > 0 else None
+        if chunk == b"VP8L" and len(data) >= 25:
+            b0, b1, b2, b3 = data[21], data[22], data[23], data[24]
+            w = 1 + (((b1 & 0x3F) << 8) | b0)
+            h = 1 + (((b3 & 0x0F) << 10) | (b2 << 2) | ((b1 & 0xC0) >> 6))
+            return (w, h)
+    return None
+
+
+def is_valid_image_bytes(
+    data: bytes,
+    min_bytes: int = 5120,
+    min_width: int = 0,
+) -> tuple[bool, str]:
+    """驗證圖片 magic bytes、最小檔案大小與最小寬度，防止存入錯誤頁或小縮圖。"""
     if len(data) < min_bytes:
-        return False, f"檔案過小 ({len(data)} bytes)"
+        return False, f"檔案過小 ({len(data)} bytes < {min_bytes} bytes)"
     if data[:3] == b"\xff\xd8\xff":
-        return True, ".jpg"
-    if data[:8] == b"\x89PNG\r\n\x1a\n":
-        return True, ".png"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return True, ".webp"
-    return False, "非有效 JPG/PNG/WebP 圖片格式"
+        ext = ".jpg"
+    elif data[:8] == b"\x89PNG\r\n\x1a\n":
+        ext = ".png"
+    elif data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        ext = ".webp"
+    else:
+        return False, "非有效 JPG/PNG/WebP 圖片格式"
+
+    if min_width > 0:
+        dims = get_image_dimensions(data)
+        if dims is not None and dims[0] < min_width:
+            return False, f"圖片解析度過小 ({dims[0]}x{dims[1]}，寬需 >= {min_width}px)"
+    return True, ext
 
 
 class HttpClient:
@@ -143,33 +239,53 @@ def download_and_validate_cover(
     dst_path: Path,
     *,
     referer: str | None = None,
-    min_bytes: int = 5120,
+    min_bytes: int = 25000,
+    min_width: int = 400,
 ) -> tuple[bool, int, str]:
-    """下載封面圖片並驗證格式與大小，以 .eva_tmp 原子寫入。
+    """下載高解析度封面圖片並驗證格式、最小大小與最小寬度，以 .eva_tmp 原子寫入。
 
+    若傳入縮圖網址（如 JavBus /pics/thumb/...），會自動優先嘗試升級後之大圖網址。
     回傳 (ok, size_bytes, detail_or_error)。
     """
-    headers = {"Accept": "image/avif,image/webp,image/png,image/jpeg,*/*"}
-    if referer:
-        headers["Referer"] = referer
-    try:
-        status, _, data = client.request_bytes(url, headers=headers, throttle=True)
-    except Exception as exc:
-        return False, 0, f"下載失敗：{type(exc).__name__}: {exc}"
+    upgraded = upgrade_cover_url(url)
+    candidates = [upgraded] if upgraded == url else [upgraded, url]
 
-    if status != 200:
-        return False, 0, f"HTTP 狀態碼非 200：{status}"
+    last_err = "未知錯誤"
+    last_len = 0
+    for cand_url in candidates:
+        headers = {"Accept": "image/avif,image/webp,image/png,image/jpeg,*/*"}
+        if referer:
+            headers["Referer"] = referer
+        elif "javbus.com" in cand_url:
+            headers["Referer"] = "https://www.javbus.com/"
+        elif "jdbstatic.com" in cand_url:
+            headers["Referer"] = "https://javdb.com/"
+        try:
+            status, _, data = client.request_bytes(cand_url, headers=headers, throttle=True)
+        except Exception as exc:
+            last_err = f"下載失敗 ({cand_url})：{type(exc).__name__}: {exc}"
+            continue
 
-    ok, info = is_valid_image_bytes(data, min_bytes=min_bytes)
-    if not ok:
-        return False, len(data), info
+        if status != 200:
+            last_err = f"HTTP 狀態碼非 200：{status}"
+            continue
 
-    dst_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dst_path.parent / f".{dst_path.name}.eva_tmp"
-    try:
-        tmp.write_bytes(data)
-        os.replace(tmp, dst_path)
-    except Exception as exc:
-        tmp.unlink(missing_ok=True)
-        return False, 0, f"寫入失敗：{exc}"
-    return True, len(data), info
+        last_len = len(data)
+        ok, info = is_valid_image_bytes(data, min_bytes=min_bytes, min_width=min_width)
+        if not ok:
+            last_err = info
+            continue
+
+        dst_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dst_path.parent / f".{dst_path.name}.eva_tmp"
+        try:
+            tmp.write_bytes(data)
+            os.replace(tmp, dst_path)
+        except Exception as exc:
+            tmp.unlink(missing_ok=True)
+            return False, 0, f"寫入失敗：{exc}"
+        dims = get_image_dimensions(data)
+        dim_str = f"{dims[0]}x{dims[1]}" if dims else "unknown"
+        return True, len(data), f"{info} ({dim_str})"
+
+    return False, last_len, last_err

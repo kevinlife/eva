@@ -202,11 +202,11 @@ class TestSourcesEnricherDownloader(unittest.TestCase):
                 ),
             }
 
-            def fake_dl(client, url, dst_path, referer=None, min_bytes=5120):
+            def fake_dl(client, url, dst_path, referer=None, min_bytes=25000, min_width=400):
                 dst_path.parent.mkdir(parents=True, exist_ok=True)
-                data = b"\xff\xd8\xff" + b"X" * 6000
+                data = b"\xff\xd8\xff" + b"X" * 30000
                 dst_path.write_bytes(data)
-                return True, len(data), ".jpg"
+                return True, len(data), ".jpg (800x538)"
 
             buf = io.StringIO()
             logger = EvaLogger(stream=buf)
@@ -241,6 +241,74 @@ class TestSourcesEnricherDownloader(unittest.TestCase):
             self.assertIn("LTX=Yes", buf2.getvalue())
             self.assertEqual(run_download(st, log2, "id:ABF-129", "115lite", dry_run=True), 0)
             self.assertEqual(run_download(st, log2, "id:ABF-129", "aria2", dry_run=True), 0)
+
+    def test_upgrade_cover_url_and_dimension_validation(self) -> None:
+        import struct
+        from eva.sources.common import get_image_dimensions, is_valid_image_bytes, upgrade_cover_url
+
+        self.assertEqual(
+            upgrade_cover_url("https://www.javbus.com/pics/thumb/ar0p.jpg"),
+            "https://www.javbus.com/pics/cover/ar0p_b.jpg",
+        )
+        self.assertEqual(
+            upgrade_cover_url("https://c0.jdbstatic.com/covers/pq/PQX9a.jpg"),
+            "https://c0.jdbstatic.com/covers/pq/PQX9a.jpg",
+        )
+
+        # 建立最小有效 JPEG header (SOF0) 驗證解析度
+        def fake_jpeg(w: int, h: int, pad: int = 30000) -> bytes:
+            sof0 = b"\xff\xc0" + struct.pack(">HBHH", 11, 8, h, w) + b"\x01\x01\x11\x00"
+            return b"\xff\xd8" + sof0 + b"\xff\xd9" + (b"\x00" * pad)
+
+        small_thumb = fake_jpeg(147, 200, pad=15000)
+        self.assertEqual(get_image_dimensions(small_thumb), (147, 200))
+        ok_small, reason = is_valid_image_bytes(small_thumb, min_bytes=5000, min_width=400)
+        self.assertFalse(ok_small)
+        self.assertIn("147x200", reason)
+
+        big_cover = fake_jpeg(800, 538, pad=30000)
+        self.assertEqual(get_image_dimensions(big_cover), (800, 538))
+        ok_big, ext = is_valid_image_bytes(big_cover, min_bytes=25000, min_width=400)
+        self.assertTrue(ok_big)
+        self.assertEqual(ext, ".jpg")
+
+        # FC2 縮圖自動升級原圖
+        self.assertEqual(
+            upgrade_cover_url("https://contents-thumbnail2.fc2.com/w276/storage200000.contents.fc2.com/file/1/2.jpg"),
+            "https://storage200000.contents.fc2.com/file/1/2.jpg",
+        )
+
+    def test_fc2db_parsers(self) -> None:
+        from eva.sources.fc2db import extract_fc2_id, parse_fc2_official_html, parse_fc2cmadb_html
+
+        self.assertEqual(extract_fc2_id("FC2-PPV-952551"), "952551")
+        self.assertEqual(extract_fc2_id("FC2-724769"), "724769")
+        self.assertIsNone(extract_fc2_id("ABP-408"))
+
+        sample_cmadb = (
+            '{"title":"測試FC2標題","video_id":952551,"release_date":"2018-10-12",'
+            '"image_url":"https:\\/\\/contents-thumbnail2.fc2.com\\/w276\\/storage12000.contents.fc2.com\\/file\\/1\\/a.jpg",'
+            '"writer":{"name":"測試賣家"},"actresses":[{"name":"女優A"}]}'
+        )
+        m1 = parse_fc2cmadb_html(sample_cmadb, "FC2-PPV-952551", "https://fc2cmadb.com/articles/952551")
+        assert m1 is not None
+        self.assertEqual(m1.title, "測試FC2標題")
+        self.assertEqual(m1.release_date, "2018-10-12")
+        self.assertEqual(m1.maker, "測試賣家")
+        self.assertEqual(m1.actors, ["女優A"])
+        self.assertEqual(m1.cover_url, "https://storage12000.contents.fc2.com/file/1/a.jpg")
+
+        sample_off = (
+            '<meta property="og:title" content="FC2-PPV-952551 官方標題">'
+            '<meta property="og:image" content="https://storage12000.contents.fc2.com/file/1/b.jpg">'
+            '<span>2018/10/12</span> by <a href="/u/1">官方賣家</a>'
+        )
+        m2 = parse_fc2_official_html(sample_off, "FC2-PPV-952551", "https://adult.contents.fc2.com/article/952551/")
+        assert m2 is not None
+        self.assertEqual(m2.title, "官方標題")
+        self.assertEqual(m2.release_date, "2018-10-12")
+        self.assertEqual(m2.maker, "官方賣家")
+        self.assertEqual(m2.cover_url, "https://storage12000.contents.fc2.com/file/1/b.jpg")
 
 
 if __name__ == "__main__":

@@ -232,6 +232,7 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(res["total"], 1)
         self.assertEqual(res["items"][0]["canonical_code"], "SNOS-535")
         self.assertTrue(res["items"][0]["mag_has_ltx"])
+        self.assertTrue(res["items"][0].get("primary_cover_ver"))
 
         # FC2 篩選膠囊（code_prefix 與 is_fc2 相容參數）
         st, fc2_none = self._req_json("GET", "/api/search?code_prefix=FC2")
@@ -261,9 +262,16 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(patched["video"]["title"], "已人工鎖定標題")
         self.assertEqual(len(patched["actors"]), 2)
 
-        # 封面縮圖 + ETag 304 快取驗證
+        # 封面版本指紋與縮圖 Cache-Control / ETag 304 快取驗證
+        cover_items = [f for f in patched["media_files"] if f["asset_type"] in ("cover", "fanart")]
+        self.assertTrue(cover_items)
+        cover_ver_before = cover_items[0].get("cover_ver")
+        self.assertTrue(cover_ver_before)
+
+        # 無 ?v= 時必須 revalidate，避免舊封面卡在瀏覽器快取
         with urlopen(f"{self.base_url}/api/media/{self.cov_file_id}/thumb?w=480", timeout=5) as resp:
             self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.headers.get("Cache-Control"), "public, max-age=0, must-revalidate")
             etag = resp.headers.get("ETag")
             self.assertTrue(etag)
             self.assertTrue(resp.read().startswith(b"\xff\xd8\xff"))
@@ -275,6 +283,29 @@ class TestWebAPI(unittest.TestCase):
         with self.assertRaises(HTTPError) as ctx:
             urlopen(req304, timeout=5)
         self.assertEqual(ctx.exception.code, 304)
+        self.assertEqual(ctx.exception.headers.get("Cache-Control"), "public, max-age=0, must-revalidate")
+
+        # 帶 ?v= 時回傳 immutable 長期快取
+        with urlopen(
+            f"{self.base_url}/api/media/{self.cov_file_id}/thumb?w=480&v={cover_ver_before}",
+            timeout=5,
+        ) as resp_v:
+            self.assertEqual(resp_v.status, 200)
+            self.assertEqual(resp_v.headers.get("Cache-Control"), "public, max-age=604800, immutable")
+            self.assertTrue(resp_v.read().startswith(b"\xff\xd8\xff"))
+
+        # 更新磁碟原圖後，primary_cover_ver 與 cover_ver 應立即改變
+        cov_path = self.settings.cover_dir / "S" / "SNOS" / "SNOS-535" / "SNOS-535.jpg"
+        cov_path.write_bytes(b"\xff\xd8\xff\xe0UPDATED_COVER_BYTES_123456")
+        st, res_after = self._req_json("GET", "/api/search?q=snos535")
+        self.assertEqual(st, 200)
+        cover_ver_after = res_after["items"][0].get("primary_cover_ver")
+        self.assertTrue(cover_ver_after)
+        self.assertNotEqual(cover_ver_after, cover_ver_before)
+        st, det_after = self._req_json("GET", f"/api/videos/{self.vid1}")
+        self.assertEqual(st, 200)
+        cover_after = [f for f in det_after["media_files"] if f["asset_type"] in ("cover", "fanart")][0]
+        self.assertEqual(cover_after.get("cover_ver"), cover_ver_after)
 
     def test_location_lookup_triage_promote_and_backup(self) -> None:
         st, lk = self._req_json("GET", "/api/locations/lookup?q=Arzon/_D/SNOS-535")

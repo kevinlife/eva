@@ -28,6 +28,7 @@
 - **冷热分离封面与镜像 WebP 缩略图**：
   - 封面原图统一存放于 `EVA_COVERS`（由 `EVA_COVER_DIR` / `EVA_HOST_COVER_DIR` 指定），即使冷存储 NAS 离线仍可正常显示。
   - 缩略图缓存存放于 `EVA_THUMB_CACHE_DIR`（`<cover_dir>/.thumbs/`），维持与 `EVA_COVERS` 相同的 **镜像子目录结构**（例：`.thumbs/S/SNOS/SNOS-535/1490442L_C_w560.webp`）。
+  - 缩略图 API 支持文件指纹版本参数 `?v=`（带 `?v=` 返回 `public, max-age=604800, immutable`；无 `?v=` 返回 `public, max-age=0, must-revalidate`），原图升级后浏览器立即失效更新；并统一移动／折叠／桌面卡片与详情封面为 `3:2` 比例（`object-top` 对齐防切头）。
 - **只读查询模式（`EVA_READONLY=true` / `--readonly`）**：
   - 后端所有 `POST` / `PATCH` 与 `/api/triage*` 一律返回 `403 Forbidden`。
   - 前端自动隐藏「待识别转正」、「NAS 扫描」、「编辑／锁定／设为主封面」与「热备份」按钮，并将「系统运维」切换为「典藏统计」。
@@ -40,7 +41,7 @@
 | `python3 eva_cli.py stats` | 显示 `mv.db` 健康度与记录数摘要 |
 | `python3 eva_cli.py scan --dry-run \| --apply [--root CODE\|all] [--reconcile-csd-prefix PFX] [--backfill-hash]` | 增量扫描主库或独立集群（如 `JCD_FC2`），支持跨池搬移认领与消失／missing 留痕 |
 | `python3 eva_cli.py dedup --dry-run \| --apply [--levels L1,L2]` | 分层视频去重（L1/L2 可移除，L3 仅报告，L4 分段严格保护） |
-| `python3 eva_cli.py enrich [--metadata] [--cover] [--code X] [--limit N] [--dry-run]` | 通过多来源 Fallback 链补齐缺漏 Metadata 与封面原图 |
+| `python3 eva_cli.py enrich [--metadata] [--cover] [--upgrade-small-covers] [--min-cover-width 400] [--code X] [--limit N] [--dry-run]` | 通过多来源 Fallback 链（含 `fc2db` FC2 片名与封面补完）补齐缺漏 Metadata、下载封面，并可选重抓升级低分辨率小封面 |
 | `python3 eva_cli.py fetch [tophot:10 \| topnew:10 \| id:CODE \| actors:NAME]` | 自 JAV-Pilot 抓取磁力与 Metadata 写入 `mv.db` |
 | `python3 eva_cli.py magnet id:CODE \| actors:NAME` | 查询最佳磁力与 NAS 在库状态 |
 | `python3 eva_cli.py download id:CODE \| actors:NAME[:N] [--dltool 115lite\|aria2]` | 将 BestChoice 磁力送出至下载器 |

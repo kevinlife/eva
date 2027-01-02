@@ -33,7 +33,7 @@ from eva.sources.base import (
     ParsedMagnet,
     ParsedMetadata,
 )
-from eva.sources.common import HttpClient
+from eva.sources.common import HttpClient, upgrade_cover_url
 
 if TYPE_CHECKING:
     from eva.core.logger import EvaLogger
@@ -217,9 +217,13 @@ def build_enrich_result(
             best_release = _non_empty(rr.get("release_date"))
         if isinstance(rr.get("cover"), dict):
             if best_cover_url is None:
-                best_cover_url = _non_empty(rr["cover"].get("url"))
+                cand = _non_empty(rr["cover"].get("url"))
+                if cand:
+                    best_cover_url = upgrade_cover_url(cand)
         elif isinstance(rr.get("cover"), str) and best_cover_url is None:
-            best_cover_url = _non_empty(rr.get("cover"))
+            cand = _non_empty(rr.get("cover"))
+            if cand:
+                best_cover_url = upgrade_cover_url(cand)
 
         for a in (rr.get("actors") or rr.get("actresses") or []):
             nm = a.get("name") if isinstance(a, dict) else a
@@ -250,12 +254,13 @@ def build_enrich_result(
                 series_list.extend(_labels_from_detail_field(det.get("series")))
                 raw_actors.extend(_labels_from_detail_field(det.get("actors")))
 
-            # 偏好 javdb 封面網址（c0.jdbstatic.com）或未設定時的任意封面
+            # 偏好 javdb 封面網址（c0.jdbstatic.com）或自動升級為大圖的 javbus 封面
             for img in (ss.get("images") or []):
                 if isinstance(img, dict):
                     u = _non_empty(img.get("url"))
                     if not u:
                         continue
+                    u = upgrade_cover_url(u)
                     if best_cover_url is None:
                         best_cover_url = u
                     elif "jdbstatic.com" in u and "jdbstatic.com" not in best_cover_url:

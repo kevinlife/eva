@@ -29,6 +29,7 @@ Personal media archive (`mv.db`), multi-source magnet aggregation, append-only p
 - **Cold/Hot Cover Separation & Mirrored WebP Thumbnails**:
   - Original covers are stored under `EVA_COVERS` (configured via `EVA_COVER_DIR` / `EVA_HOST_COVER_DIR`), keeping covers accessible even when the cold-storage NAS is powered off.
   - Thumbnail caches under `EVA_THUMB_CACHE_DIR` (`<cover_dir>/.thumbs/`) mirror the exact subdirectory layout (e.g. `.thumbs/S/SNOS/SNOS-535/1490442L_C_w560.webp`).
+  - Thumbnail API URLs include a file-fingerprint version parameter `?v=` (`public, max-age=604800, immutable` when `?v=` is present; `public, max-age=0, must-revalidate` otherwise), ensuring upgraded covers immediately invalidate browser caches. All mobile, foldable, desktop card, and detail cover frames use a unified `3:2` ratio with `object-top` alignment to prevent head cropping.
 - **Read-Only Query Mode (`EVA_READONLY=true` / `--readonly`)**:
   - All `POST`, `PATCH`, and `/api/triage*` endpoints return `403 Forbidden`.
   - The frontend automatically hides management controls (Triage, NAS Scan, Edit/Lock/Set Primary Cover, Backup) and renames System Ops to Archive Stats.
@@ -41,7 +42,7 @@ Plain-text output to `stdout` (no JSON console/log output). Supports `--logfile`
 | `python3 eva_cli.py stats` | Display `mv.db` health and table counts summary |
 | `python3 eva_cli.py scan --dry-run \| --apply [--root CODE\|all] [--reconcile-csd-prefix PFX] [--backfill-hash]` | Incremental scan of main AVS library or standalone clusters (e.g. `JCD_FC2`), cross-pool move detection, and deletion/missing tracking |
 | `python3 eva_cli.py dedup --dry-run \| --apply [--levels L1,L2]` | Tiered video deduplication (L1/L2 removable, L3 report-only, L4 multi-part protected) |
-| `python3 eva_cli.py enrich [--metadata] [--cover] [--code X] [--limit N] [--dry-run]` | Enrich missing metadata and download covers via multi-source fallback chain |
+| `python3 eva_cli.py enrich [--metadata] [--cover] [--upgrade-small-covers] [--min-cover-width 400] [--code X] [--limit N] [--dry-run]` | Enrich missing metadata (including `fc2db` support for FC2 titles/covers), download missing covers, and optionally upgrade low-resolution small covers via the multi-source fallback chain |
 | `python3 eva_cli.py fetch [tophot:10 \| topnew:10 \| id:CODE \| actors:NAME]` | Fetch magnets and metadata from JAV-Pilot into `mv.db` |
 | `python3 eva_cli.py magnet id:CODE \| actors:NAME` | Query best magnets and NAS stock status |
 | `python3 eva_cli.py download id:CODE \| actors:NAME[:N] [--dltool 115lite\|aria2]` | Send BestChoice magnets to downloader backend |

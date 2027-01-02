@@ -41,8 +41,9 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   return parsed as T;
 }
 
-export function buildThumbUrl(fileId: number, width = 480): string {
-  return `${API_BASE}/api/media/${fileId}/thumb?w=${width}`;
+export function buildThumbUrl(fileId: number, width = 480, version?: string | null): string {
+  const qs = version ? `w=${width}&v=${encodeURIComponent(version)}` : `w=${width}`;
+  return `${API_BASE}/api/media/${fileId}/thumb?${qs}`;
 }
 
 export function fetchHealth(): Promise<HealthResponse> {

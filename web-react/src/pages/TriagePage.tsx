@@ -140,10 +140,11 @@ export const TriagePage: React.FC<TriagePageProps> = ({
                         onOpenVideo(item.video_id);
                       }
                     }}
-                    className="h-20 w-28 shrink-0 cursor-pointer overflow-hidden rounded-theme-media bg-subtle dark:bg-subtle"
+                    className="aspect-[3/2] w-28 shrink-0 cursor-pointer overflow-hidden rounded-theme-media bg-subtle dark:bg-subtle"
                   >
                     <CoverImage
                       coverFileId={item.primary_cover_file_id}
+                      coverVer={item.primary_cover_ver}
                       webCoverUrl={item.web_cover_url}
                       canonicalCode={item.canonical_code}
                       width={280}

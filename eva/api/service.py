@@ -556,7 +556,7 @@ class EvaService:
         for r in conn.execute(
             f"""
             SELECT m.file_id, m.video_id, m.asset_type, m.storage_root_id, sr.root_code,
-                   m.relative_path, m.filename, m.ext, m.size_bytes,
+                   sr.nas_linux_path, m.relative_path, m.filename, m.ext, m.size_bytes, m.mtime_ns,
                    m.is_primary, m.is_4k, m.is_ch_sub, m.is_uncensored, m.is_ltx, m.part_label
             FROM media_files m
             JOIN storage_roots sr ON sr.root_id = m.storage_root_id
@@ -685,6 +685,7 @@ class EvaService:
                     "nas_has_uncensored": any(int(f["is_uncensored"] or 0) == 1 for f in vid_files),
                     "nas_has_ltx": any(int(f["is_ltx"] or 0) == 1 for f in vid_files),
                     "primary_cover_file_id": int(primary_cover["file_id"]) if primary_cover else None,
+                    "primary_cover_ver": self._compute_cover_ver(primary_cover) if primary_cover else None,
                     "primary_video_paths": primary_paths,
                     "primary_video_filename": primary_video["filename"] if primary_video else None,
                     "web_cover_url": ss.get("web_cover_url"),
@@ -757,7 +758,7 @@ class EvaService:
             media_files: list[dict[str, Any]] = []
             for r in conn.execute(
                 """
-                SELECT m.*, sr.root_code, sr.display_name AS root_display_name
+                SELECT m.*, sr.root_code, sr.display_name AS root_display_name, sr.nas_linux_path AS _nas_linux_path
                 FROM media_files m
                 JOIN storage_roots sr ON sr.root_id = m.storage_root_id
                 WHERE m.video_id = ?
@@ -772,6 +773,12 @@ class EvaService:
                 (vid,),
             ).fetchall():
                 d = dict(r)
+                nas_linux_path = str(d.pop("_nas_linux_path", "") or "")
+                d["cover_ver"] = (
+                    self._compute_cover_ver({**d, "nas_linux_path": nas_linux_path})
+                    if d["asset_type"] in ("cover", "fanart")
+                    else None
+                )
                 d["paths"] = resolver.render_paths(int(r["storage_root_id"]), str(r["relative_path"]))
                 media_files.append(d)
 
@@ -1407,6 +1414,36 @@ class EvaService:
     # ------------------------------------------------------------------
     # 封面與縮圖安全代理（冷熱分離優先本機 EVA_COVERS）
     # ------------------------------------------------------------------
+    def _compute_cover_ver(self, cover_row: dict[str, Any]) -> str | None:
+        """計算封面版本指紋，供前端縮圖 URL 附加 ?v= 以精準打破瀏覽器快取。"""
+        rel_raw = cover_row.get("relative_path")
+        root_code = str(cover_row.get("root_code") or "")
+        nas_linux_path = str(cover_row.get("nas_linux_path") or "")
+        if rel_raw:
+            try:
+                rel = normalize_relpath(str(rel_raw))
+                img_path = resolve_cover_source_path(
+                    self.settings.cover_dir,
+                    root_code,
+                    nas_linux_path,
+                    rel,
+                )
+                if img_path is not None:
+                    st = img_path.stat()
+                    return f"{st.st_size:x}-{st.st_mtime_ns:x}"
+                for w in (560, 320):
+                    cache_file = build_thumb_cache_path(self.settings.thumb_cache_dir, rel, w)
+                    if cache_file.is_file():
+                        cst = cache_file.stat()
+                        return f"t-{cst.st_size:x}-{cst.st_mtime_ns:x}"
+            except Exception:
+                pass
+        sz = int(cover_row.get("size_bytes") or 0)
+        mt = int(cover_row.get("mtime_ns") or 0)
+        if sz or mt:
+            return f"db-{sz:x}-{mt:x}"
+        return None
+
     def get_cover_bytes(
         self, file_id: int, *, width: int = 480
     ) -> tuple[bytes, str, str] | None:

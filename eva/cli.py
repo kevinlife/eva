@@ -85,6 +85,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p_enr = sub.add_parser("enrich", parents=[common], help="透過多來源 Fallback 鏈補齊 mv.db 缺漏的 Metadata 與封面。")
     p_enr.add_argument("--metadata", action="store_true", help="補齊缺漏的 Metadata（未指定 --metadata/--cover 時兩者皆執行）。")
     p_enr.add_argument("--cover", action="store_true", help="補齊並下載缺漏的封面原圖。")
+    p_enr.add_argument("--upgrade-small-covers", action="store_true", help="重抓低解析度小封面（寬 < 400px 或 < 50KB）並以高解析度大圖覆蓋。")
+    p_enr.add_argument("--min-cover-width", type=int, default=400, help="封面最小寬度門檻（像素，預設：400）。")
     p_enr.add_argument("--only-missing-any", action="store_true", help="連同缺發行日／片商／演員的作品一併補完（預設僅補缺片名）。")
     p_enr.add_argument("--code", type=str, default=None, help="僅補完指定單一番號。")
     p_enr.add_argument("--limit", type=int, default=None, help="最多處理筆數上限。")
@@ -354,8 +356,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if rep.errors == 0 else 1
 
         if cmd == "enrich":
-            want_meta = args.metadata or (not args.metadata and not args.cover)
-            want_cov = args.cover or (not args.metadata and not args.cover)
+            want_meta = args.metadata or (not args.metadata and not args.cover and not args.upgrade_small_covers)
+            want_cov = args.cover or args.upgrade_small_covers or (not args.metadata and not args.cover)
             src_names = [s.strip() for s in args.sources.split(",") if s.strip()] if args.sources else None
             rep = run_enrich(
                 settings,
@@ -363,6 +365,8 @@ def main(argv: list[str] | None = None) -> int:
                 want_metadata=want_meta,
                 want_cover=want_cov,
                 only_missing_any=args.only_missing_any,
+                upgrade_small_covers=args.upgrade_small_covers,
+                min_cover_width=args.min_cover_width,
                 code=args.code,
                 limit=args.limit,
                 source_names=src_names,

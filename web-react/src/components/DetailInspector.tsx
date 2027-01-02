@@ -85,7 +85,7 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
   if (loading) {
     return (
       <div className="space-y-4 p-5">
-        <div className="aspect-[16/10] animate-pulse rounded-theme-media bg-subtle dark:bg-subtle" />
+        <div className="aspect-[3/2] animate-pulse rounded-theme-media bg-subtle dark:bg-subtle" />
         <div className="h-6 w-2/3 animate-pulse rounded-theme-pill bg-subtle dark:bg-subtle" />
         <div className="h-24 animate-pulse rounded-theme-card bg-subtle dark:bg-subtle" />
       </div>
@@ -248,9 +248,10 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
 
         {/* 主封面與多圖縮圖條 */}
         <div className="space-y-2.5">
-          <div className="relative aspect-[16/10] w-full overflow-hidden rounded-theme-media border border-hairline bg-subtle dark:border-hairline dark:bg-subtle">
+          <div className="relative aspect-[3/2] w-full overflow-hidden rounded-theme-media border border-hairline bg-subtle dark:border-hairline dark:bg-subtle">
             <CoverImage
               coverFileId={currentCover ? currentCover.file_id : null}
+              coverVer={currentCover?.cover_ver}
               webCoverUrl={webCover}
               canonicalCode={video.canonical_code}
               subtitle={currentCover?.root_code || null}
@@ -277,7 +278,7 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
                   key={cov.file_id}
                   type="button"
                   onClick={() => setActiveCoverIdx(idx)}
-                  className={`relative h-14 w-20 shrink-0 overflow-hidden rounded-theme-media border transition-all ${
+                  className={`relative aspect-[3/2] w-20 shrink-0 overflow-hidden rounded-theme-media border transition-all ${
                     idx === activeCoverIdx
                       ? 'border-accent ring-2 ring-accent/40 dark:border-accent'
                       : 'border-hairline opacity-75 hover:opacity-100 dark:border-hairline'
@@ -285,6 +286,7 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
                 >
                   <CoverImage
                     coverFileId={cov.file_id}
+                    coverVer={cov.cover_ver}
                     canonicalCode={video.canonical_code}
                     width={200}
                     alt={cov.filename}

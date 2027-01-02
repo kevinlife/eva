@@ -4,6 +4,7 @@ import { buildThumbUrl } from '../api/client';
 
 export interface CoverImageProps {
   readonly coverFileId: number | null;
+  readonly coverVer?: string | null;
   readonly webCoverUrl?: string | null;
   readonly canonicalCode: string | null;
   readonly subtitle?: string | null;
@@ -17,6 +18,7 @@ export interface CoverImageProps {
  */
 export const CoverImage: React.FC<CoverImageProps> = ({
   coverFileId,
+  coverVer,
   webCoverUrl,
   canonicalCode,
   subtitle,
@@ -24,7 +26,7 @@ export const CoverImage: React.FC<CoverImageProps> = ({
   alt,
   className = '',
 }) => {
-  const primarySrc = coverFileId ? buildThumbUrl(coverFileId, width) : webCoverUrl || '';
+  const primarySrc = coverFileId ? buildThumbUrl(coverFileId, width, coverVer) : webCoverUrl || '';
   const [failed, setFailed] = useState(!primarySrc);
 
   useEffect(() => {
@@ -56,7 +58,7 @@ export const CoverImage: React.FC<CoverImageProps> = ({
       loading="lazy"
       decoding="async"
       onError={() => setFailed(true)}
-      className={`object-cover transition-transform duration-500 ${className}`}
+      className={`object-cover object-top transition-transform duration-500 ${className}`}
     />
   );
 };

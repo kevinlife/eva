@@ -58,6 +58,7 @@ export interface VideoCardItem {
   readonly nas_has_uncensored: boolean;
   readonly nas_has_ltx: boolean;
   readonly primary_cover_file_id: number | null;
+  readonly primary_cover_ver?: string | null;
   readonly primary_video_paths: RenderedPaths | null;
   readonly primary_video_filename: string | null;
   readonly web_cover_url: string | null;
@@ -127,6 +128,7 @@ export interface MediaFileItem {
   readonly status: string;
   readonly first_seen_at: string | null;
   readonly last_seen_at: string | null;
+  readonly cover_ver?: string | null;
   readonly paths: RenderedPaths;
 }
 

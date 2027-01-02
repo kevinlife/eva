@@ -212,6 +212,12 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
             m_thumb = _MEDIA_THUMB_RE.match(path)
             if m_thumb:
                 width = _qs_int(qs, "w", 480)
+                ver = _qs_first(qs, "v").strip()
+                cache_control = (
+                    "public, max-age=604800, immutable"
+                    if ver
+                    else "public, max-age=0, must-revalidate"
+                )
                 cover = srv.service.get_cover_bytes(int(m_thumb.group(1)), width=width)
                 if cover is None:
                     self._send_error_json(HTTPStatus.NOT_FOUND, "找不到封面圖片")
@@ -221,7 +227,7 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                 if inm == etag:
                     self.send_response(HTTPStatus.NOT_MODIFIED)
                     self.send_header("ETag", f'"{etag}"')
-                    self.send_header("Cache-Control", "public, max-age=86400")
+                    self.send_header("Cache-Control", cache_control)
                     self.end_headers()
                     return
                 self._send_bytes(
@@ -230,7 +236,7 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                     mime,
                     extra_headers={
                         "ETag": f'"{etag}"',
-                        "Cache-Control": "public, max-age=86400",
+                        "Cache-Control": cache_control,
                     },
                     allow_gzip=False,
                 )

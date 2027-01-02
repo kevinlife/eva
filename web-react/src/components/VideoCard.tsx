@@ -89,11 +89,12 @@ export const VideoCard: React.FC<VideoCardProps> = ({
 
         <div
           className={`relative shrink-0 overflow-hidden rounded-theme-media bg-subtle dark:bg-subtle ${
-            isMobile ? 'h-24 w-24' : 'h-20 w-28 sm:h-22 sm:w-32'
+            isMobile ? 'aspect-[3/2] w-28' : 'aspect-[3/2] w-28 sm:w-32'
           }`}
         >
           <CoverImage
             coverFileId={item.primary_cover_file_id}
+            coverVer={item.primary_cover_ver}
             webCoverUrl={item.web_cover_url}
             canonicalCode={item.canonical_code}
             subtitle={item.nas_roots[0] || null}
@@ -205,9 +206,10 @@ export const VideoCard: React.FC<VideoCardProps> = ({
       }`}
     >
       {/* 封面圖框 */}
-      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-theme-media bg-subtle dark:bg-subtle">
+      <div className="relative aspect-[3/2] w-full overflow-hidden rounded-theme-media bg-subtle dark:bg-subtle">
         <CoverImage
           coverFileId={item.primary_cover_file_id}
+          coverVer={item.primary_cover_ver}
           webCoverUrl={item.web_cover_url}
           canonicalCode={item.canonical_code}
           subtitle={item.nas_roots.join(' · ') || null}

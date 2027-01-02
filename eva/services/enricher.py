@@ -15,7 +15,12 @@ from typing import TYPE_CHECKING
 from eva.core.db import connect_db, ensure_storage_roots
 from eva.core.eva_writer import EvaWriter, now_utc8_str
 from eva.core.normalizer import compute_coded_target_dir, normalize_code
-from eva.sources.common import HttpClient, download_and_validate_cover
+from eva.sources.common import (
+    HttpClient,
+    download_and_validate_cover,
+    get_image_dimensions,
+)
+from eva.sources.fc2db import Fc2DbSource
 from eva.sources.registry import build_enrich_sources
 
 if TYPE_CHECKING:
@@ -78,6 +83,9 @@ def run_enrich(
     want_metadata: bool = True,
     want_cover: bool = True,
     only_missing_any: bool = False,
+    upgrade_small_covers: bool = False,
+    min_cover_width: int = 400,
+    min_cover_bytes: int = 25000,
     code: str | None = None,
     limit: int | None = None,
     source_names: list[str] | None = None,
@@ -126,9 +134,24 @@ def run_enrich(
                 else:
                     conds.append("(v.title IS NULL OR TRIM(v.title)='')")
             if want_cover:
-                conds.append(
-                    "NOT EXISTS (SELECT 1 FROM media_files mf WHERE mf.video_id=v.video_id AND mf.asset_type IN ('cover','fanart') AND mf.status='present')"
-                )
+                if upgrade_small_covers:
+                    conds.append(
+                        """(
+                            NOT EXISTS (
+                                SELECT 1 FROM media_files mf
+                                WHERE mf.video_id=v.video_id AND mf.asset_type IN ('cover','fanart') AND mf.status='present'
+                            )
+                            OR EXISTS (
+                                SELECT 1 FROM media_files mf
+                                WHERE mf.video_id=v.video_id AND mf.asset_type IN ('cover','fanart') AND mf.status='present'
+                                  AND COALESCE(mf.size_bytes, 0) < 50000
+                            )
+                        )"""
+                    )
+                else:
+                    conds.append(
+                        "NOT EXISTS (SELECT 1 FROM media_files mf WHERE mf.video_id=v.video_id AND mf.asset_type IN ('cover','fanart') AND mf.status='present')"
+                    )
             if conds:
                 where.append("(" + " OR ".join(conds) + ")")
 
@@ -142,6 +165,41 @@ def run_enrich(
         if limit is not None and limit > 0:
             sql += f" LIMIT {int(limit)}"
         rows = conn.execute(sql, params).fetchall()
+
+        # 若啟用 upgrade_small_covers 且指定單一番號或掃出磁碟上未入庫的小 *-cover.jpg，補充偵測
+        if upgrade_small_covers:
+            filtered = []
+            for row in rows:
+                vid_i = int(row["video_id"])
+                canon_i = str(row["canonical_code"])
+                if not row["has_cover"] or code:
+                    filtered.append(row)
+                    continue
+                small_row = conn.execute(
+                    """
+                    SELECT sr.nas_linux_path, mf.relative_path, mf.size_bytes
+                    FROM media_files mf
+                    JOIN storage_roots sr ON sr.root_id = mf.storage_root_id
+                    WHERE mf.video_id=? AND mf.asset_type IN ('cover','fanart') AND mf.status='present'
+                    ORDER BY mf.is_primary DESC, COALESCE(mf.size_bytes, 0) DESC
+                    LIMIT 1
+                    """,
+                    (vid_i,),
+                ).fetchone()
+                if small_row is None:
+                    filtered.append(row)
+                    continue
+                p_cov = Path(str(small_row["nas_linux_path"])) / str(small_row["relative_path"])
+                sz_cov = int(small_row["size_bytes"] or 0)
+                if sz_cov < 50000:
+                    if p_cov.is_file():
+                        dims = get_image_dimensions(p_cov.read_bytes())
+                        if dims is None or dims[0] < min_cover_width:
+                            filtered.append(row)
+                    else:
+                        filtered.append(row)
+            rows = filtered
+
         report.candidates = len(rows)
 
         if not rows:
@@ -165,7 +223,12 @@ def run_enrich(
             best_cover_referer: str | None = None
             merged_meta_fields: dict[str, str | None] = {}
 
-            for src in sources:
+            # FC2 開頭番號自動優先使用 fc2db（fc2cmadb + FC2 官方），再退回原來源鏈
+            code_sources = sources
+            if canon.upper().startswith("FC2") and all(s.source_name != "fc2db" for s in sources):
+                code_sources = [Fc2DbSource(settings, logger)] + sources
+
+            for src in code_sources:
                 try:
                     res = src.fetch_by_code(canon, fetch_magnets=(src.source_name == "jav_pilot"))
                 except Exception as exc:
@@ -242,8 +305,21 @@ def run_enrich(
                     f"[{idx}/{len(rows)}] {canon} 取得 Metadata：{merged_meta_fields.get('title', '')[:40]}｜發行日={merged_meta_fields.get('release_date') or '-'}｜片商={merged_meta_fields.get('maker') or '-'}"
                 )
 
-            # 封面落地處理
-            if want_cover and not has_cover and best_cover_url:
+            # 封面落地處理（支援重抓低解析度小封面）
+            need_cover_dl = want_cover and bool(best_cover_url) and (not has_cover or upgrade_small_covers)
+            if need_cover_dl and upgrade_small_covers and has_cover:
+                _, rel_chk, abs_chk = _pick_cover_target(conn, settings, root_ids, vid, canon, ".jpg")
+                if abs_chk.is_file():
+                    ex_data = abs_chk.read_bytes()
+                    ex_dims = get_image_dimensions(ex_data)
+                    if len(ex_data) >= 50000 and ex_dims is not None and ex_dims[0] >= min_cover_width:
+                        need_cover_dl = False
+                        logger.skip(
+                            f"[{idx}/{len(rows)}] {canon} 既有封面已達高解析度（{ex_dims[0]}x{ex_dims[1]}, {len(ex_data)} bytes），略過重抓"
+                        )
+
+            if need_cover_dl:
+                assert best_cover_url is not None
                 if dry_run:
                     if "EVA_COVERS" in root_ids:
                         root_id_preview, rel_preview, abs_preview = _pick_cover_target(
@@ -258,7 +334,12 @@ def run_enrich(
                         conn, settings, root_ids, vid, canon, ".jpg"
                     )
                     ok, sz, info = download_and_validate_cover(
-                        dl_client, best_cover_url, abs_dst, referer=best_cover_referer
+                        dl_client,
+                        best_cover_url,
+                        abs_dst,
+                        referer=best_cover_referer,
+                        min_bytes=min_cover_bytes,
+                        min_width=min_cover_width,
                     )
                     if ok:
                         st = abs_dst.stat()
@@ -276,7 +357,7 @@ def run_enrich(
                         )
                         conn.commit()
                         report.covers_downloaded += 1
-                        logger.ok(f"[{idx}/{len(rows)}] {canon} 封面已儲存：{abs_dst}（{sz} bytes）")
+                        logger.ok(f"[{idx}/{len(rows)}] {canon} 封面已儲存：{abs_dst}（{sz} bytes, {info}）")
                     else:
                         report.errors += 1
                         logger.warning(f"[{idx}/{len(rows)}] {canon} 封面下載失敗：{info}")
