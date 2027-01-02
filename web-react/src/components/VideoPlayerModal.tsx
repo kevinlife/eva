@@ -21,7 +21,27 @@ import type {
   PlayMediaTarget,
   PlaySessionResponse,
   PlayerEngine,
+  StreamQuality,
 } from '../types/eva';
+
+const QUALITY_OPTIONS: readonly {
+  readonly id: StreamQuality;
+  readonly label: string;
+  readonly minHeight: number | null;
+}[] = [
+  { id: 'original', label: '原畫', minHeight: null },
+  { id: '720p', label: '720p', minHeight: 720 },
+  { id: '480p', label: '480p', minHeight: 480 },
+];
+
+function formatClockSec(sec: number): string {
+  const total = Math.max(0, Math.floor(sec));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
 
 export interface VideoPlayerModalProps {
   readonly target: PlayMediaTarget | null;
@@ -138,6 +158,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [activeEngine, setActiveEngine] = useState<PlayerEngine>(engine);
+  const [quality, setQuality] = useState<StreamQuality>('original');
   const [showStats, setShowStats] = useState(false);
   const [liveStats, setLiveStats] = useState<LivePlaybackStats | null>(null);
 
@@ -173,13 +194,24 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
   }, []);
 
   const loadSession = useCallback(
-    async (fileId: number, forceReprobe = false) => {
+    async (
+      fileId: number,
+      options?: {
+        readonly forceReprobe?: boolean;
+        readonly quality?: StreamQuality;
+        readonly startSec?: number;
+      }
+    ) => {
       releaseActiveSession();
       setSession(null);
       setPlaybackError(null);
       setLoading(true);
       try {
-        const res = await createPlaySession(fileId, forceReprobe);
+        const res = await createPlaySession(fileId, {
+          forceReprobe: Boolean(options?.forceReprobe),
+          quality: options?.quality ?? 'original',
+          startSec: options?.startSec ?? 0,
+        });
         if (res.session_id) {
           sessionIdRef.current = res.session_id;
         }
@@ -194,8 +226,9 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     [releaseActiveSession]
   );
 
-  // 開啟／切換影片時建立播放工作階段，關閉時回收後端 FFmpeg 進程與暫存檔
+  // 開啟／切換影片時建立播放工作階段（每次開新片預設原畫），關閉時回收後端 FFmpeg 進程與暫存檔
   useEffect(() => {
+    setQuality('original');
     setShowStats(false);
     setLiveStats(null);
     hlsStatsRef.current = { bitrateKbps: null, bandwidthBps: null };
@@ -207,7 +240,11 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       setLoading(false);
       return;
     }
-    void loadSession(target.file_id, false);
+    void loadSession(target.file_id, {
+      forceReprobe: false,
+      quality: 'original',
+      startSec: 0,
+    });
     return () => {
       releaseActiveSession();
     };
@@ -241,6 +278,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
     if (!target || !session || !session.playable || !session.stream_url) return;
     const streamUrl = session.stream_url;
     const isHls = session.strategy !== 'direct';
+    const directResumeSec = !isHls && (session.start_sec ?? 0) >= 1 ? Number(session.start_sec) : 0;
     let disposed = false;
     let destroyFn: (() => void) | null = null;
 
@@ -286,6 +324,21 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             ...(isHls ? { isLive: false } : {}),
           });
 
+          if (directResumeSec >= 1) {
+            let seekApplied = false;
+            const applySeek = () => {
+              if (disposed || seekApplied) return;
+              seekApplied = true;
+              try {
+                player.currentTime = directResumeSec;
+              } catch {
+                // 忽略尚未就緒時的跳轉例外
+              }
+            };
+            player.on('loadedmetadata', applySeek);
+            player.on('ready', applySeek);
+          }
+
           player.on('error', () => {
             if (!disposed) {
               setPlaybackError('西瓜播放器無法解碼或載入此串流，可嘗試切換為「原生」引擎或重新檢測。');
@@ -314,6 +367,20 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
       if (!videoEl) return;
 
       if (!isHls) {
+        let onLoadedMeta: (() => void) | null = null;
+        if (directResumeSec >= 1) {
+          let seekApplied = false;
+          onLoadedMeta = () => {
+            if (disposed || seekApplied) return;
+            seekApplied = true;
+            try {
+              videoEl.currentTime = directResumeSec;
+            } catch {
+              // 忽略跳轉例外
+            }
+          };
+          videoEl.addEventListener('loadedmetadata', onLoadedMeta);
+        }
         videoEl.src = streamUrl;
         void videoEl.play().catch(() => {});
         const onErr = () => {
@@ -323,6 +390,7 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
         };
         videoEl.addEventListener('error', onErr);
         destroyFn = () => {
+          if (onLoadedMeta) videoEl.removeEventListener('loadedmetadata', onLoadedMeta);
           videoEl.removeEventListener('error', onErr);
           videoEl.pause();
           videoEl.removeAttribute('src');
@@ -691,12 +759,35 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
               <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
                 <button
                   type="button"
-                  onClick={() => void loadSession(target.file_id, true)}
+                  onClick={() => {
+                    setQuality('original');
+                    void loadSession(target.file_id, {
+                      forceReprobe: true,
+                      quality: 'original',
+                      startSec: 0,
+                    });
+                  }}
                   className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill border border-hairline bg-subtle px-3.5 py-1.5 text-xs font-medium text-ink shadow-theme-btn hover:border-accent dark:border-hairline dark:bg-subtle dark:text-ink"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   <span>重新檢測</span>
                 </button>
+                {quality !== 'original' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuality('original');
+                      void loadSession(target.file_id, {
+                        forceReprobe: false,
+                        quality: 'original',
+                        startSec: 0,
+                      });
+                    }}
+                    className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill border border-accent/40 bg-accent-soft px-3.5 py-1.5 text-xs font-semibold text-accent shadow-theme-btn dark:border-accent/40 dark:bg-accent-soft dark:text-accent"
+                  >
+                    <span>改回原畫</span>
+                  </button>
+                )}
                 {session?.playable && (
                   <button
                     type="button"
@@ -796,26 +887,85 @@ export const VideoPlayerModal: React.FC<VideoPlayerModalProps> = ({
             <span className="font-mono">
               引擎：{activeEngine === 'xgplayer' ? '西瓜 (xgplayer)' : '原生 (hls.js)'}
               {session.cache_hit ? ' · 已命中編碼快取' : ' · 已建立編碼快取'}
+              {session.strategy !== 'direct' && (session.start_sec ?? 0) >= 1
+                ? ` · 自 ${formatClockSec(Number(session.start_sec))} 續播`
+                : ''}
             </span>
-            <div className="flex flex-wrap items-center gap-2 sm:hidden">
-              {codecSummary && <span className="font-mono">{codecSummary}</span>}
-              {!playbackError && (
-                <button
-                  type="button"
-                  onClick={() => setShowStats((prev) => !prev)}
-                  aria-pressed={showStats}
-                  className={`inline-flex items-center gap-1 rounded-theme-pill border px-2 py-0.5 font-mono text-[10px] tabular-nums transition-colors ${
-                    showStats
-                      ? 'border-accent/50 bg-accent-soft text-accent dark:border-accent/50 dark:bg-accent-soft dark:text-accent'
-                      : 'border-hairline bg-subtle text-ink-muted dark:border-hairline dark:bg-subtle dark:text-ink-muted'
-                  }`}
-                >
-                  <Activity className="h-3 w-3 shrink-0" />
-                  <span>
-                    {pillBitrate} · {pillFps}
-                  </span>
-                </button>
-              )}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 sm:hidden">
+                {codecSummary && <span className="font-mono">{codecSummary}</span>}
+                {!playbackError && (
+                  <button
+                    type="button"
+                    onClick={() => setShowStats((prev) => !prev)}
+                    aria-pressed={showStats}
+                    className={`inline-flex items-center gap-1 rounded-theme-pill border px-2 py-0.5 font-mono text-[10px] tabular-nums transition-colors ${
+                      showStats
+                        ? 'border-accent/50 bg-accent-soft text-accent dark:border-accent/50 dark:bg-accent-soft dark:text-accent'
+                        : 'border-hairline bg-subtle text-ink-muted dark:border-hairline dark:bg-subtle dark:text-ink-muted'
+                    }`}
+                  >
+                    <Activity className="h-3 w-3 shrink-0" />
+                    <span>
+                      {pillBitrate} · {pillFps}
+                    </span>
+                  </button>
+                )}
+              </div>
+              <div
+                role="group"
+                aria-label="切換串流畫質"
+                className="flex shrink-0 items-center rounded-theme-pill border border-hairline bg-subtle p-0.5 dark:border-hairline dark:bg-subtle"
+              >
+                {QUALITY_OPTIONS.map((opt) => {
+                  const srcH = streamInfo?.height ?? null;
+                  const disabled =
+                    loading ||
+                    (opt.minHeight !== null && srcH !== null && srcH < opt.minHeight);
+                  const active = quality === opt.id;
+                  const title =
+                    opt.minHeight !== null && srcH !== null && srcH < opt.minHeight
+                      ? `來源解析度低於 ${opt.label}`
+                      : `切換為${opt.label}串流`;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={disabled}
+                      title={title}
+                      aria-pressed={active}
+                      onClick={() => {
+                        if (opt.id === quality || loading) return;
+                        const videoEl =
+                          activeEngine === 'xgplayer'
+                            ? xgContainerRef.current?.querySelector('video')
+                            : nativeVideoRef.current;
+                        const baseOffset =
+                          session?.strategy !== 'direct' ? Number(session?.start_sec ?? 0) : 0;
+                        const resumeSec = Math.max(
+                          0,
+                          baseOffset + Number(videoEl?.currentTime ?? 0)
+                        );
+                        setQuality(opt.id);
+                        void loadSession(target.file_id, {
+                          forceReprobe: false,
+                          quality: opt.id,
+                          startSec: resumeSec,
+                        });
+                      }}
+                      className={`rounded-theme-pill px-2.5 py-0.5 text-[11px] font-semibold transition-all ${
+                        active
+                          ? 'bg-accent text-white shadow-sm dark:bg-accent dark:text-canvas'
+                          : disabled
+                            ? 'cursor-not-allowed text-ink-muted opacity-40 dark:text-ink-muted'
+                            : 'text-ink-muted hover:text-ink dark:text-ink-muted dark:hover:text-ink'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}

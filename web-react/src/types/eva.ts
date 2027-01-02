@@ -146,6 +146,7 @@ export interface MediaFileItem {
 }
 
 export type PlayerEngine = 'xgplayer' | 'native';
+export type StreamQuality = 'original' | '720p' | '480p';
 export type StreamStrategy =
   | 'direct'
   | 'remux_hls'
@@ -183,6 +184,8 @@ export interface PlaySessionResponse {
   readonly filename: string;
   readonly strategy: StreamStrategy;
   readonly mode_label: string;
+  readonly quality?: StreamQuality;
+  readonly start_sec?: number;
   readonly cache_hit: boolean;
   readonly stream_url: string | null;
   readonly session_id: string | null;

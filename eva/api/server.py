@@ -572,6 +572,8 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                 res = srv.service.create_play_session(
                     int(m_ps.group(1)),
                     force_reprobe=bool(payload.get("force_reprobe", False)),
+                    quality=str(payload.get("quality") or "original"),
+                    start_sec=payload.get("start_sec", 0.0),
                 )
                 self._send_json(HTTPStatus.OK, res)
                 return

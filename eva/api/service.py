@@ -1905,12 +1905,16 @@ class EvaService:
         file_id: int,
         *,
         force_reprobe: bool = False,
+        quality: str = "original",
+        start_sec: float = 0.0,
         probe_runner: Any = None,
         vaapi_ready: bool | None = None,
     ) -> dict[str, Any]:
         return self._get_streamer().start_play_session(
             int(file_id),
             force_reprobe=bool(force_reprobe),
+            quality=quality,
+            start_sec=start_sec,
             probe_runner=probe_runner,
             vaapi_ready=vaapi_ready,
         )

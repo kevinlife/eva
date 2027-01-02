@@ -17,7 +17,14 @@ from eva.core.db import connect_db, rebuild_all_fts
 from eva.core.eva_writer import EvaWriter
 from eva.core.logger import EvaLogger
 from eva.core.settings import EvaSettings
-from eva.services.streamer import decide_play_strategy, parse_ffprobe_payload
+from eva.services.streamer import (
+    _HlsSession,
+    _build_ffmpeg_command,
+    decide_play_strategy,
+    normalize_quality,
+    normalize_start_sec,
+    parse_ffprobe_payload,
+)
 
 
 def _create_test_schema(conn: sqlite3.Connection) -> None:
@@ -383,6 +390,176 @@ class TestStreamer(unittest.TestCase):
         self.assertIsNotNone(ov_real.get("mount_checked_at"))
         detail_offline = svc.get_video_detail(self.vid1)
         self.assertFalse([f for f in detail_offline["media_files"] if f["asset_type"] == "video"][0]["root_mounted"])
+
+    def test_quality_presets_and_ffmpeg_command_builder(self) -> None:
+        self.assertEqual(normalize_quality(None), "original")
+        self.assertEqual(normalize_quality("720P"), "720p")
+        self.assertEqual(normalize_quality(" 480p "), "480p")
+        with self.assertRaises(ValueError):
+            normalize_quality("1080p")
+
+        self.assertEqual(normalize_start_sec(None), 0.0)
+        self.assertEqual(normalize_start_sec(-12), 0.0)
+        self.assertEqual(normalize_start_sec(125.678, duration_sec=300), 125.68)
+        self.assertEqual(normalize_start_sec(299.5, duration_sec=300), 298.0)
+        with self.assertRaises(ValueError):
+            normalize_start_sec("abc")
+        with self.assertRaises(ValueError):
+            normalize_start_sec(float("inf"))
+
+        # GPU 720p（來源 1080p 需縮放 + VBR 碼率封頂 + -ss 在 -i 前）
+        cmd_gpu = _build_ffmpeg_command(
+            self.mp4_path,
+            self.hls_dir,
+            "transcode_gpu_hls",
+            {"video_codec": "h264", "audio_codec": "aac", "height": 1080},
+            quality="720p",
+            start_sec=74.5,
+        )
+        self.assertLess(cmd_gpu.index("-ss"), cmd_gpu.index("-i"))
+        self.assertEqual(cmd_gpu[cmd_gpu.index("-ss") + 1], "74.50")
+        self.assertIn("format=nv12,hwupload,scale_vaapi=w=-2:h=720", cmd_gpu)
+        self.assertIn("-rc_mode", cmd_gpu)
+        self.assertEqual(cmd_gpu[cmd_gpu.index("-rc_mode") + 1], "VBR")
+        self.assertEqual(cmd_gpu[cmd_gpu.index("-b:v") + 1], "2000k")
+        self.assertEqual(cmd_gpu[cmd_gpu.index("-maxrate") + 1], "2600k")
+        self.assertEqual(cmd_gpu[cmd_gpu.index("-bufsize") + 1], "4000k")
+        self.assertEqual(cmd_gpu[cmd_gpu.index("-b:a") + 1], "128k")
+
+        # CPU 720p 縮放 + VBV 封頂
+        cmd_cpu = _build_ffmpeg_command(
+            self.mp4_path,
+            self.hls_dir,
+            "transcode_cpu_hls",
+            {"video_codec": "mpeg4", "audio_codec": "mp3", "height": 1080},
+            quality="720p",
+            start_sec=0,
+        )
+        self.assertNotIn("-ss", cmd_cpu)
+        self.assertIn("scale=-2:720", cmd_cpu)
+        self.assertEqual(cmd_cpu[cmd_cpu.index("-maxrate") + 1], "2600k")
+        self.assertEqual(cmd_cpu[cmd_cpu.index("-bufsize") + 1], "4000k")
+        self.assertEqual(cmd_cpu[cmd_cpu.index("-b:a") + 1], "128k")
+
+        # 防升頻：來源 480p 選 480p 時不加 scale 濾鏡
+        cmd_no_upscale_gpu = _build_ffmpeg_command(
+            self.mp4_path,
+            self.hls_dir,
+            "transcode_gpu_hls",
+            {"video_codec": "h264", "audio_codec": "aac", "height": 480},
+            quality="480p",
+        )
+        self.assertIn("format=nv12,hwupload", cmd_no_upscale_gpu)
+        self.assertNotIn("scale_vaapi", " ".join(cmd_no_upscale_gpu))
+        cmd_no_upscale_cpu = _build_ffmpeg_command(
+            self.mp4_path,
+            self.hls_dir,
+            "transcode_cpu_hls",
+            {"video_codec": "mpeg4", "audio_codec": "mp3", "height": 480},
+            quality="480p",
+        )
+        self.assertNotIn("-vf", cmd_no_upscale_cpu)
+
+    def test_play_session_quality_validation_and_resume_echo(self) -> None:
+        from collections import deque
+        from unittest.mock import patch
+
+        svc = self.server.service
+
+        def _fake_probe(_p: Path) -> dict:
+            return {
+                "format": {"format_name": "mov,mp4", "duration": "3600.0", "bit_rate": "5000000"},
+                "streams": [
+                    {
+                        "codec_type": "video",
+                        "codec_name": "h264",
+                        "profile": "High",
+                        "pix_fmt": "yuv420p",
+                        "width": 1920,
+                        "height": 1080,
+                        "avg_frame_rate": "30/1",
+                    },
+                    {"codec_type": "audio", "codec_name": "aac", "channels": 2, "sample_rate": "48000"},
+                ],
+            }
+
+        # 非法畫質 -> HTTP 400
+        req_bad = Request(
+            f"{self.base_url}/api/media/{self.fid_mp4}/play-session",
+            data=json.dumps({"quality": "2160p"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req_bad, timeout=5)
+        self.assertEqual(ctx.exception.code, 400)
+
+        # original + start_sec=65 -> 回傳續播秒數且走 direct
+        res_orig = svc.create_play_session(
+            self.fid_mp4,
+            quality="original",
+            start_sec=65,
+            probe_runner=_fake_probe,
+            vaapi_ready=True,
+        )
+        self.assertTrue(res_orig["playable"])
+        self.assertEqual(res_orig["strategy"], "direct")
+        self.assertEqual(res_orig["quality"], "original")
+        self.assertEqual(res_orig["start_sec"], 65.0)
+        self.assertEqual(res_orig["mode_label"], "原畫直出")
+
+        # 對 direct MP4 請求 720p -> 強制走轉碼且不覆寫 media_streams 原畫策略
+        captured: dict[str, object] = {}
+
+        class _DummyProc:
+            def poll(self) -> None:
+                return None
+
+        def _fake_spawn(_self: object, meta: dict, _info: dict, strategy: str, *, quality: str = "original", start_sec: float = 0.0) -> tuple[_HlsSession, str]:
+            captured["strategy"] = strategy
+            captured["quality"] = quality
+            captured["start_sec"] = start_sec
+            return (
+                _HlsSession(
+                    session_id="str_abcdef012345",
+                    file_id=int(meta["file_id"]),
+                    video_id=int(meta["video_id"]),
+                    filename=str(meta["filename"]),
+                    strategy=strategy,
+                    work_dir=self.hls_dir,
+                    proc=_DummyProc(),  # type: ignore[arg-type]
+                    stderr_tail=deque(),
+                    created_at=0.0,
+                    last_access=0.0,
+                ),
+                "",
+            )
+
+        with patch("eva.services.streamer.StreamManager._spawn_hls_process", new=_fake_spawn):
+            res_720 = svc.create_play_session(
+                self.fid_mp4,
+                quality="720p",
+                start_sec=120.5,
+                probe_runner=_fake_probe,
+                vaapi_ready=True,
+            )
+        self.assertTrue(res_720["playable"])
+        self.assertEqual(res_720["strategy"], "transcode_gpu_hls")
+        self.assertEqual(res_720["quality"], "720p")
+        self.assertEqual(res_720["start_sec"], 120.5)
+        self.assertEqual(res_720["mode_label"], "GPU 轉碼 · 720p")
+        self.assertEqual(captured, {"strategy": "transcode_gpu_hls", "quality": "720p", "start_sec": 120.5})
+
+        # 確認快取表仍保留原畫策略 direct
+        conn = connect_db(self.db_path, read_only=True)
+        try:
+            row = conn.execute(
+                "SELECT play_strategy FROM media_streams WHERE file_id = ?",
+                (self.fid_mp4,),
+            ).fetchone()
+        finally:
+            conn.close()
+        self.assertEqual(row["play_strategy"], "direct")
 
 
 if __name__ == "__main__":

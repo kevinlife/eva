@@ -15,6 +15,7 @@ import type {
   SearchQueryParams,
   SearchResponse,
   SetVideoFavoriteResponse,
+  StreamQuality,
   TopActorItem,
   TransferJobItem,
   TransferJobsListResponse,
@@ -255,11 +256,25 @@ export function fetchPilotImportStatus(taskId: string): Promise<PilotImportTaskR
 
 export function createPlaySession(
   fileId: number,
-  forceReprobe = false
+  options?:
+    | boolean
+    | {
+        readonly forceReprobe?: boolean;
+        readonly quality?: StreamQuality;
+        readonly startSec?: number;
+      }
 ): Promise<PlaySessionResponse> {
+  const payload =
+    typeof options === 'boolean'
+      ? { force_reprobe: options, quality: 'original' as StreamQuality, start_sec: 0 }
+      : {
+          force_reprobe: Boolean(options?.forceReprobe),
+          quality: options?.quality ?? 'original',
+          start_sec: Number(options?.startSec ?? 0),
+        };
   return requestJson<PlaySessionResponse>(`/api/media/${fileId}/play-session`, {
     method: 'POST',
-    body: JSON.stringify({ force_reprobe: forceReprobe }),
+    body: JSON.stringify(payload),
   });
 }
 

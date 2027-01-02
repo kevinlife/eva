@@ -18,6 +18,7 @@ from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -63,6 +64,65 @@ STRATEGY_LABELS: dict[str, str] = {
     "transcode_cpu_hls": "CPU 轉碼",
     "unsupported": "不支援串流",
 }
+
+QUALITY_PRESETS: dict[str, dict[str, Any]] = {
+    "original": {
+        "label": "原畫",
+        "max_height": None,
+        "video_bitrate": None,
+        "video_maxrate": None,
+        "video_bufsize": None,
+        "audio_bitrate": None,
+    },
+    "720p": {
+        "label": "720p",
+        "max_height": 720,
+        "video_bitrate": "2000k",
+        "video_maxrate": "2600k",
+        "video_bufsize": "4000k",
+        "audio_bitrate": "128k",
+    },
+    "480p": {
+        "label": "480p",
+        "max_height": 480,
+        "video_bitrate": "900k",
+        "video_maxrate": "1200k",
+        "video_bufsize": "1800k",
+        "audio_bitrate": "96k",
+    },
+}
+
+
+def normalize_quality(raw: str | None) -> str:
+    """驗證並正規化串流畫質檔位（僅接受 original / 720p / 480p）。"""
+    clean = str(raw or "").strip().lower()
+    if not clean:
+        return "original"
+    if clean not in QUALITY_PRESETS:
+        raise ValueError(f"不支援的畫質選項：{raw}")
+    return clean
+
+
+def normalize_start_sec(raw: Any, duration_sec: float | None = None) -> float:
+    """驗證並夾值續播起始秒數（非數字拋出 ValueError）。"""
+    if raw is None or str(raw).strip() == "":
+        return 0.0
+    try:
+        val = float(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("start_sec 必須為數字") from exc
+    if not math.isfinite(val):
+        raise ValueError("start_sec 必須為數字")
+    if val < 0.0:
+        val = 0.0
+    if duration_sec is not None:
+        try:
+            dur = float(duration_sec)
+            if math.isfinite(dur) and dur > 5.0:
+                val = min(val, max(0.0, dur - 2.0))
+        except (TypeError, ValueError):
+            pass
+    return round(val, 2)
 
 _log_lock = threading.Lock()
 _vaapi_lock = threading.Lock()
@@ -354,7 +414,12 @@ def _build_ffmpeg_command(
     work_dir: Path,
     strategy: str,
     stream_info: dict[str, Any],
+    *,
+    quality: str = "original",
+    start_sec: float = 0.0,
 ) -> list[str]:
+    clean_quality = normalize_quality(quality)
+    clean_start = normalize_start_sec(start_sec)
     vcodec = str(stream_info.get("video_codec") or "").lower()
     acodec = str(stream_info.get("audio_codec") or "").lower()
     playlist = str(work_dir / "index.m3u8")
@@ -365,12 +430,75 @@ def _build_ffmpeg_command(
     if strategy == "transcode_gpu_hls":
         cmd.extend(["-init_hw_device", "vaapi=va:/dev/dri/renderD128", "-filter_hw_device", "va"])
 
+    # 快速輸入端定位（必須置於 -i 之前）
+    if clean_start >= 1.0:
+        cmd.extend(["-ss", f"{clean_start:.2f}"])
+
     cmd.extend(["-i", str(input_path)])
 
     # 僅選取第一組視訊與可選音訊軌，略過內嵌字幕／附件以免封裝失敗
     cmd.extend(["-map", "0:v:0", "-map", "0:a:0?"])
 
-    if strategy == "remux_hls":
+    if clean_quality in ("720p", "480p"):
+        preset = QUALITY_PRESETS[clean_quality]
+        max_h = int(preset["max_height"])
+        src_h = stream_info.get("height")
+        need_scale = (src_h is None) or (int(src_h) > max_h)
+
+        if strategy == "transcode_gpu_hls":
+            vf = f"format=nv12,hwupload,scale_vaapi=w=-2:h={max_h}" if need_scale else "format=nv12,hwupload"
+            cmd.extend(
+                [
+                    "-vf",
+                    vf,
+                    "-c:v",
+                    "h264_vaapi",
+                    "-rc_mode",
+                    "VBR",
+                    "-b:v",
+                    str(preset["video_bitrate"]),
+                    "-maxrate",
+                    str(preset["video_maxrate"]),
+                    "-bufsize",
+                    str(preset["video_bufsize"]),
+                    "-g",
+                    "60",
+                    "-keyint_min",
+                    "60",
+                ]
+            )
+            if acodec:
+                cmd.extend(["-c:a", "aac", "-b:a", str(preset["audio_bitrate"]), "-ac", "2"])
+        elif strategy == "transcode_cpu_hls":
+            if need_scale:
+                cmd.extend(["-vf", f"scale=-2:{max_h}"])
+            cmd.extend(
+                [
+                    "-c:v",
+                    "libx264",
+                    "-preset",
+                    "veryfast",
+                    "-crf",
+                    "24",
+                    "-maxrate",
+                    str(preset["video_maxrate"]),
+                    "-bufsize",
+                    str(preset["video_bufsize"]),
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-g",
+                    "60",
+                    "-keyint_min",
+                    "60",
+                    "-sc_threshold",
+                    "0",
+                ]
+            )
+            if acodec:
+                cmd.extend(["-c:a", "aac", "-b:a", str(preset["audio_bitrate"]), "-ac", "2"])
+        else:
+            raise ValueError(f"不支援的 HLS 策略：{strategy}")
+    elif strategy == "remux_hls":
         cmd.extend(["-c:v", "copy"])
         if vcodec == "h264":
             cmd.extend(["-bsf:v", "h264_mp4toannexb"])
@@ -755,6 +883,9 @@ class StreamManager:
         meta: dict[str, Any],
         stream_info: dict[str, Any],
         strategy: str,
+        *,
+        quality: str = "original",
+        start_sec: float = 0.0,
     ) -> tuple[_HlsSession | None, str]:
         if shutil.which("ffmpeg") is None:
             return None, "系統未安裝 ffmpeg，無法進行串流封裝或轉碼"
@@ -766,7 +897,14 @@ class StreamManager:
         work_dir = Path(self.settings.hls_tmp_dir) / sid
         work_dir.mkdir(parents=True, exist_ok=True)
 
-        cmd = _build_ffmpeg_command(meta["abs_path"], work_dir, strategy, stream_info)
+        cmd = _build_ffmpeg_command(
+            meta["abs_path"],
+            work_dir,
+            strategy,
+            stream_info,
+            quality=quality,
+            start_sec=start_sec,
+        )
         try:
             proc = subprocess.Popen(
                 cmd,
@@ -846,12 +984,18 @@ class StreamManager:
         file_id: int,
         *,
         force_reprobe: bool = False,
+        quality: str = "original",
+        start_sec: float = 0.0,
         probe_runner: Callable[[Path], dict[str, Any]] | None = None,
         vaapi_ready: bool | None = None,
     ) -> dict[str, Any]:
-        """建立播放工作階段（Direct Play 直出或 HLS 即時封裝／轉碼）。"""
+        """建立播放工作階段（Direct Play 直出或 HLS 即時封裝／轉碼，支援三段畫質與續播）。"""
         if self.readonly:
             raise PermissionError("目前為唯讀查詢模式，已停用線上播放功能")
+
+        clean_quality = normalize_quality(quality)
+        # 先驗證 start_sec 格式，取得 duration_sec 後再精準夾值
+        normalize_start_sec(start_sec)
 
         meta, info, cache_hit = self.probe_and_cache(
             file_id,
@@ -860,9 +1004,10 @@ class StreamManager:
             vaapi_ready=vaapi_ready,
         )
         log_file = info.pop("_log_file", None)
-        strategy = str(info.get("play_strategy") or "unsupported")
+        clean_start = normalize_start_sec(start_sec, info.get("duration_sec"))
+        base_strategy = str(info.get("play_strategy") or "unsupported")
 
-        if info.get("probe_status") != "ok" or strategy == "unsupported":
+        if info.get("probe_status") != "ok" or base_strategy == "unsupported":
             return {
                 "playable": False,
                 "file_id": int(file_id),
@@ -871,6 +1016,8 @@ class StreamManager:
                 "filename": meta["filename"],
                 "strategy": "unsupported",
                 "mode_label": STRATEGY_LABELS["unsupported"],
+                "quality": clean_quality,
+                "start_sec": clean_start,
                 "cache_hit": cache_hit,
                 "stream_url": None,
                 "session_id": None,
@@ -880,6 +1027,27 @@ class StreamManager:
                 "stream_info": info,
             }
 
+        strategy = base_strategy
+        if clean_quality in ("720p", "480p"):
+            hw_ok = (
+                vaapi_ready
+                if vaapi_ready is not None
+                else (
+                    detect_vaapi_available()
+                    if self.settings.ffmpeg_hwaccel != "cpu"
+                    else False
+                )
+            )
+            strategy = (
+                "transcode_gpu_hls"
+                if (self.settings.ffmpeg_hwaccel != "cpu" and hw_ok)
+                else "transcode_cpu_hls"
+            )
+
+        def _fmt_mode_label(st_name: str) -> str:
+            base = STRATEGY_LABELS.get(st_name, st_name)
+            return f"{base} · {clean_quality}" if clean_quality in ("720p", "480p") else base
+
         if strategy == "direct":
             return {
                 "playable": True,
@@ -888,7 +1056,9 @@ class StreamManager:
                 "canonical_code": meta.get("canonical_code"),
                 "filename": meta["filename"],
                 "strategy": "direct",
-                "mode_label": STRATEGY_LABELS["direct"],
+                "mode_label": _fmt_mode_label("direct"),
+                "quality": clean_quality,
+                "start_sec": clean_start,
                 "cache_hit": cache_hit,
                 "stream_url": f"/api/media/{int(file_id)}/stream",
                 "session_id": None,
@@ -898,22 +1068,35 @@ class StreamManager:
                 "stream_info": info,
             }
 
-        sess, err = self._spawn_hls_process(meta, info, strategy)
+        sess, err = self._spawn_hls_process(
+            meta,
+            info,
+            strategy,
+            quality=clean_quality,
+            start_sec=clean_start,
+        )
         if sess is None and strategy == "transcode_gpu_hls":
             write_stream_log(
                 self.settings,
                 "WARNING",
                 f"GPU 轉碼啟動失敗，自動降級 CPU file_id={file_id} file={meta['filename']} "
-                f"vcodec={info.get('video_codec')} err={err}",
+                f"quality={clean_quality} start_sec={clean_start} vcodec={info.get('video_codec')} err={err}",
             )
             strategy = "transcode_cpu_hls"
-            sess, err = self._spawn_hls_process(meta, info, strategy)
+            sess, err = self._spawn_hls_process(
+                meta,
+                info,
+                strategy,
+                quality=clean_quality,
+                start_sec=clean_start,
+            )
 
         if sess is None:
             lf = write_stream_log(
                 self.settings,
                 "ERROR",
                 f"HLS 串流啟動失敗 file_id={file_id} file={meta['filename']} ext={meta['ext']} "
+                f"quality={clean_quality} start_sec={clean_start} "
                 f"vcodec={info.get('video_codec')} acodec={info.get('audio_codec')} "
                 f"strategy={strategy} err={err}",
             )
@@ -925,6 +1108,8 @@ class StreamManager:
                 "filename": meta["filename"],
                 "strategy": "unsupported",
                 "mode_label": STRATEGY_LABELS["unsupported"],
+                "quality": clean_quality,
+                "start_sec": clean_start,
                 "cache_hit": cache_hit,
                 "stream_url": None,
                 "session_id": None,
@@ -941,7 +1126,9 @@ class StreamManager:
             "canonical_code": meta.get("canonical_code"),
             "filename": meta["filename"],
             "strategy": strategy,
-            "mode_label": STRATEGY_LABELS.get(strategy, strategy),
+            "mode_label": _fmt_mode_label(strategy),
+            "quality": clean_quality,
+            "start_sec": clean_start,
             "cache_hit": cache_hit,
             "stream_url": f"/api/stream/{sess.session_id}/index.m3u8",
             "session_id": sess.session_id,
