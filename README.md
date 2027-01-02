@@ -18,7 +18,8 @@ Personal media archive (`mv.db`), multi-source magnet aggregation, append-only p
 - **Fast Search & Filtering**:
   - SQLite FTS5 Trigram two-stage search by catalog code (including legacy aliases & compact keys), actor, Chinese/Japanese title, maker, release date range, and storage pool.
   - Quick filters: **`All`**, **`Review`** (default — added within the last 30 days inclusive, with magnet links, cover, and no active NAS stock), **`In Stock`**, **`Magnet Only`**, **`Stock + Magnet`**, **`No Stock`**.
-  - Streamlined navigation: top bar removes the 4 center route tabs (brand logo returns home, right-side button opens **System Ops**, or **Archive Stats** in read-only mode); **System Ops** integrates **NAS Scan**, **Location Reverse Lookup**, **Triage**, and **Transfer Jobs** via tabs (`?tab=overview|lookup|triage|jobs`, Triage & Transfer Jobs hidden in read-only mode), and the mobile bottom dock is simplified to **Search** and **System Ops**. Storage root mount status automatically maps host paths inside Docker containers while excluding empty unmounted placeholder directories.
+  - Streamlined navigation: top bar removes the 4 center route tabs (brand logo returns home, right-side button opens **System Ops**, or **Archive Stats** in read-only mode); **System Ops** integrates **NAS Scan**, **Location Reverse Lookup**, **Triage**, **Transfer Jobs**, and **Online Search** via tabs (`?tab=overview|lookup|triage|jobs|online`, management features hidden in read-only mode), and the mobile bottom dock is simplified to **Search** and **System Ops**. Storage root mount status automatically maps host paths inside Docker containers while excluding empty unmounted placeholder directories.
+  - **Online Search & Background Import (`Online Search`, non-read-only only)**: queries JAV-Pilot live by **code** (single or batch, with automatic `FC2` source routing and full magnets) or **actor** (fast list preview, magnets fetched only for selected imports). Automatically tags DB status (`New` / `In DB` / `In Stock`, pre-selecting `New` only), proxies external cover previews with SSRF protection, imports via lightweight background polling with optional cover download to `EVA_COVERS` + WebP thumbnails, preserves `is_metadata_locked = 1`, and records `ingestion_runs` audit entries.
   - **One-Click Archive Intake (`Intake`, non-read-only + coded works only)**: scans `EVA_INBOX_DIR` (directories and loose files across subdirectories), blocks incomplete `.aria2`/`.part`/`.!qb`/`.tmp` downloads, moves videos/subtitles/`.nfo` with full **SHA-256 re-read verification** into `JCD_AVS` (3-tier layout) or `JCD_FC2` (flat layout for `FC2*`), separates covers into `EVA_COVERS` with WebP thumbnails, skips junk files (`.torrent`/`.url`/`.html`/`.txt`), optionally cleans up source directories, and records permanent progress & history in `transfer_jobs` via a single-worker FIFO background queue.
   - Quality & asset pills (ordered to match backend ranking logic, auto-wrapping across all viewports): **`High-Clarity Uncensored` (`清晰無碼` / `_LTX`) > `4K` > `Uncensored` (`無碼`) > `Chinese Sub` (`中字`) > `Has Cover` (`僅封面`) > `Multi-File` > `Code Only` > `FC2`**.
   - **One-Click Magnet Download (Non-Read-Only + No NAS Stock Only)**: magnet entries on works without active NAS files show **`Aria2 Download`** and **`115lite Download`** buttons with a confirmation modal (`POST /api/downloads/submit`, backed by read-only and in-stock guards).
@@ -76,7 +77,7 @@ chmod 600 .env
 cd /path/to/prod/Eva
 docker compose up -d --build
 ```
-- `docker-compose.yml` uses generic container paths (`/app/data`, `/app/backups`, `/app/covers`, `/app/avs`, `/app/inbox`, `/app/logs`) and reads host paths from `.env` (including `EVA_HOST_INBOX_DIR` for Aria2 intake). Optional `ARIA2_*` and `LITE115_*` variables are also passed through from `.env` for Web one-click downloads.
+- `docker-compose.yml` uses generic container paths (`/app/data`, `/app/backups`, `/app/covers`, `/app/avs`, `/app/inbox`, `/app/javpilot`, `/app/logs`) and reads host paths from `.env` (including `EVA_HOST_INBOX_DIR` for Aria2 intake and read-only `EVA_HOST_JAVPILOT_DIR` for JAV-Pilot single-source-of-truth credentials). Optional `ARIA2_*`, `LITE115_*`, and `JAV_PILOT_*` variables are also passed through from `.env`.
 - For cold-storage CIFS/SMB shares that may be powered off, set `EVA_HOST_AVS_MOUNT` to the local parent mount directory and `EVA_CONTAINER_AVS_ROOT` accordingly; the bind mount uses `rslave` propagation (`read_only: false` to support archive intake moves) so the container starts cleanly even while cold storage is offline and picks it up automatically once mounted.
 - Upgrade workflow: `git pull && docker compose up -d --build`
 - Default host port: **`8788`** (override with `EVA_PORT`)
@@ -139,7 +140,7 @@ Both `data/mv.db` and `data/thumbs/` are mounted read-only (`:ro`).
 
 ## 5. Development & Testing
 ```bash
-# Backend & API tests (29 tests)
+# Backend & API tests (31 tests)
 python3 -m unittest discover -s tests -v
 
 # Frontend validation & build (inside web-react/)

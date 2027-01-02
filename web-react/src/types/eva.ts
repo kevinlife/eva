@@ -454,3 +454,73 @@ export interface TransferJobsListResponse {
   readonly total_pages: number;
   readonly active_count: number;
 }
+
+export type PilotSearchMode = 'code' | 'actor';
+export type PilotDbStatus = 'new' | 'in_db' | 'in_stock';
+
+export interface PilotSearchItem {
+  readonly canonical_code: string;
+  readonly raw_code: string;
+  readonly title: string;
+  readonly original_title: string | null;
+  readonly release_date: string | null;
+  readonly actors: readonly string[];
+  readonly director: string | null;
+  readonly maker: string | null;
+  readonly series: string | null;
+  readonly rating: number | null;
+  readonly votes: number | null;
+  readonly cover_url: string | null;
+  readonly source_url: string | null;
+  readonly source: string;
+  readonly query_note: string | null;
+  readonly magnets_loaded: boolean;
+  readonly magnet_count: number;
+  readonly has_ltx: boolean;
+  readonly has_4k: boolean;
+  readonly has_ch_sub: boolean;
+  readonly has_uncensored: boolean;
+  readonly magnets: readonly Record<string, unknown>[];
+  readonly db_status: PilotDbStatus;
+  readonly existing_video_id: number | null;
+  readonly existing_magnet_count: number;
+  readonly existing_has_cover: boolean;
+  readonly existing_is_locked: boolean;
+}
+
+export interface PilotSearchResponse {
+  readonly mode: PilotSearchMode;
+  readonly query: string;
+  readonly elapsed_ms: number;
+  readonly total: number;
+  readonly errors: readonly string[];
+  readonly items: readonly PilotSearchItem[];
+}
+
+export interface PilotImportItemResult {
+  readonly canonical_code: string;
+  readonly video_id?: number;
+  readonly action: 'created' | 'updated' | 'failed';
+  readonly magnets_count?: number;
+  readonly cover_downloaded?: boolean;
+  readonly cover_note?: string | null;
+  readonly error?: string;
+}
+
+export interface PilotImportTaskResponse {
+  readonly task_id: string;
+  readonly status: 'running' | 'completed' | 'failed';
+  readonly total_items: number;
+  readonly completed_items: number;
+  readonly created_count: number;
+  readonly updated_count: number;
+  readonly failed_count: number;
+  readonly magnets_total: number;
+  readonly covers_downloaded: number;
+  readonly current_code: string | null;
+  readonly download_cover: boolean;
+  readonly results: readonly PilotImportItemResult[];
+  readonly started_at: string;
+  readonly finished_at: string | null;
+  readonly error?: string;
+}

@@ -21,6 +21,10 @@ services:
       LITE115_MCP_URL: "${LITE115_MCP_URL:-}"
       LITE115_AUTH_HEADER: "${LITE115_AUTH_HEADER:-}"
       LITE115_SAVE_DIR_ID: "${LITE115_SAVE_DIR_ID:-0}"
+      JAV_PILOT_BASE_URL: "${JAV_PILOT_BASE_URL:-}"
+      JAV_PILOT_ENV_PATH: "${JAV_PILOT_CONTAINER_ENV_PATH:-/app/javpilot/.env}"
+      JAV_PILOT_AUTH_USERNAME: "${JAV_PILOT_AUTH_USERNAME:-}"
+      JAV_PILOT_AUTH_PASSWORD: "${JAV_PILOT_AUTH_PASSWORD:-}"
     volumes:
       - ./data:/app/data
       - ./backups:/app/backups
@@ -32,4 +36,5 @@ services:
         bind:
           propagation: rslave
       - "${EVA_HOST_INBOX_DIR:-./inbox}:/app/inbox"
+      - "${EVA_HOST_JAVPILOT_DIR:-./javpilot_env}:/app/javpilot:ro"
       - "${EVA_HOST_LOG_DIR:-./logs}:/app/logs"

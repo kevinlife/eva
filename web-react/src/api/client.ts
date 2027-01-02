@@ -5,6 +5,10 @@ import type {
   IntakePreviewResponse,
   LocationLookupResponse,
   OverviewStatsResponse,
+  PilotImportTaskResponse,
+  PilotSearchItem,
+  PilotSearchMode,
+  PilotSearchResponse,
   PromotePreviewResponse,
   ScannerStatusResponse,
   SearchQueryParams,
@@ -224,4 +228,33 @@ export function fetchTransferJobs(params?: {
 
 export function fetchTransferJob(jobId: number): Promise<TransferJobItem> {
   return requestJson<TransferJobItem>(`/api/jobs/${jobId}`);
+}
+
+export function buildPilotCoverProxyUrl(url: string): string {
+  return `${API_BASE}/api/pilot/cover-proxy?url=${encodeURIComponent(url)}`;
+}
+
+export function searchPilotOnline(payload: {
+  readonly mode: PilotSearchMode;
+  readonly query: string;
+  readonly limit?: number;
+}): Promise<PilotSearchResponse> {
+  return requestJson<PilotSearchResponse>('/api/pilot/search', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function startPilotImport(payload: {
+  readonly items: readonly PilotSearchItem[];
+  readonly download_cover: boolean;
+}): Promise<PilotImportTaskResponse> {
+  return requestJson<PilotImportTaskResponse>('/api/pilot/import', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchPilotImportStatus(taskId: string): Promise<PilotImportTaskResponse> {
+  return requestJson<PilotImportTaskResponse>(`/api/pilot/import/${encodeURIComponent(taskId)}`);
 }

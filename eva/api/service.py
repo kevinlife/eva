@@ -45,6 +45,11 @@ from eva.services.intake import (
     list_transfer_jobs as _list_transfer_jobs,
     preview_video_intake,
 )
+from eva.services.pilot_online import (
+    PilotImportManager,
+    fetch_cover_preview_bytes,
+    search_pilot_online,
+)
 from eva.services.thumbs import (
     build_thumb_cache_path,
     clamp_thumb_width,
@@ -77,6 +82,7 @@ class EvaService:
         self._scan_last_result: dict[str, Any] | None = None
         self._scan_last_error: str | None = None
         self.transfer_jobs = TransferJobManager(self.settings, readonly=self.readonly)
+        self.pilot_imports = PilotImportManager(self.settings, readonly=self.readonly)
 
     def _require_writable(self) -> None:
         if self.readonly:
@@ -1722,6 +1728,57 @@ class EvaService:
             return _get_transfer_job(conn, int(job_id))
         finally:
             conn.close()
+
+    # ------------------------------------------------------------------
+    # JAV-Pilot 線上查詢（番號／演員）、封面代理與背景勾選匯入 DB
+    # ------------------------------------------------------------------
+    def pilot_search(
+        self,
+        *,
+        mode: str = "code",
+        query: str = "",
+        limit: int = 30,
+        source_factory: Any = None,
+    ) -> dict[str, Any]:
+        self._require_writable()
+        conn = self._connect(read_only=True)
+        try:
+            return search_pilot_online(
+                conn,
+                self.settings,
+                mode=mode,
+                query=query,
+                limit=limit,
+                source_factory=source_factory,
+            )
+        finally:
+            conn.close()
+
+    def pilot_start_import(
+        self,
+        *,
+        items: list[dict[str, Any]],
+        download_cover: bool = True,
+        sync: bool = False,
+        source_factory: Any = None,
+        cover_downloader: Any = None,
+    ) -> dict[str, Any]:
+        self._require_writable()
+        return self.pilot_imports.start_import(
+            items,
+            download_cover=bool(download_cover),
+            sync=bool(sync),
+            source_factory=source_factory,
+            cover_downloader=cover_downloader,
+        )
+
+    def pilot_get_import_task(self, task_id: str) -> dict[str, Any] | None:
+        self._require_writable()
+        return self.pilot_imports.get_task(str(task_id))
+
+    def pilot_proxy_cover(self, url: str) -> tuple[bytes, str]:
+        self._require_writable()
+        return fetch_cover_preview_bytes(self.settings, url)
 
     def create_backup(self) -> dict[str, Any]:
         self._require_writable()

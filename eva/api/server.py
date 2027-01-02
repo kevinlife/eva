@@ -23,6 +23,7 @@ _TRIAGE_PROMOTE_RE = re.compile(r"^/api/triage/(\d+)/promote$")
 _VIDEO_INTAKE_PREVIEW_RE = re.compile(r"^/api/videos/(\d+)/intake-preview$")
 _VIDEO_INTAKE_RE = re.compile(r"^/api/videos/(\d+)/intake$")
 _JOB_ID_RE = re.compile(r"^/api/jobs/(\d+)$")
+_PILOT_IMPORT_TASK_RE = re.compile(r"^/api/pilot/import/([A-Za-z0-9_-]+)$")
 
 
 def _qs_first(qs: dict[str, list[str]], key: str, default: str = "") -> str:
@@ -275,6 +276,26 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, job)
                 return
 
+            if path == "/api/pilot/cover-proxy":
+                img_bytes, mime = srv.service.pilot_proxy_cover(_qs_first(qs, "url"))
+                self._send_bytes(
+                    HTTPStatus.OK,
+                    img_bytes,
+                    mime,
+                    extra_headers={"Cache-Control": "private, max-age=3600"},
+                    allow_gzip=False,
+                )
+                return
+
+            m_ptask = _PILOT_IMPORT_TASK_RE.match(path)
+            if m_ptask:
+                task = srv.service.pilot_get_import_task(m_ptask.group(1))
+                if task is None:
+                    self._send_error_json(HTTPStatus.NOT_FOUND, "找不到指定的匯入任務")
+                    return
+                self._send_json(HTTPStatus.OK, task)
+                return
+
             if path.startswith("/api/"):
                 self._send_error_json(HTTPStatus.NOT_FOUND, f"未知 API 端點：{path}")
                 return
@@ -376,6 +397,29 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                     int(m_intake.group(1)),
                     source_rel_paths=[str(p) for p in raw_paths],
                     cleanup_source=bool(payload.get("cleanup_source", True)),
+                    sync=bool(payload.get("sync", False)),
+                )
+                self._send_json(HTTPStatus.OK, res)
+                return
+
+            if path == "/api/pilot/search":
+                payload = self._read_json_body()
+                res = srv.service.pilot_search(
+                    mode=str(payload.get("mode") or "code"),
+                    query=str(payload.get("query") or ""),
+                    limit=int(payload.get("limit") or 30),
+                )
+                self._send_json(HTTPStatus.OK, res)
+                return
+
+            if path == "/api/pilot/import":
+                payload = self._read_json_body()
+                raw_items = payload.get("items")
+                if not isinstance(raw_items, list):
+                    raise ValueError("items 必須為物件陣列")
+                res = srv.service.pilot_start_import(
+                    items=raw_items,
+                    download_cover=bool(payload.get("download_cover", True)),
                     sync=bool(payload.get("sync", False)),
                 )
                 self._send_json(HTTPStatus.OK, res)

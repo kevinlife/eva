@@ -6,6 +6,7 @@ import {
   Download,
   FolderInput,
   FolderSearch,
+  Globe,
   HardDrive,
   RefreshCw,
   Sparkles,
@@ -14,13 +15,14 @@ import {
   XCircle,
 } from 'lucide-react';
 import { fetchTopActors, fetchTransferJobs, triggerDbBackup } from '../api/client';
+import OnlineSearchPanel from '../components/OnlineSearchPanel';
 import TransferJobsPanel from '../components/TransferJobsPanel';
 import { formatBytes, formatNumber } from '../data/mockData';
 import type { OverviewStatsResponse, PathMode, TopActorItem } from '../types/eva';
 import LocationLookupPage from './LocationLookupPage';
 import TriagePage from './TriagePage';
 
-type OpsTab = 'overview' | 'lookup' | 'triage' | 'jobs';
+type OpsTab = 'overview' | 'lookup' | 'triage' | 'jobs' | 'online';
 
 export interface SystemOpsPageProps {
   readonly overview: OverviewStatsResponse | null;
@@ -63,7 +65,9 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
         ? 'triage'
         : rawTab === 'jobs' && !readonlyMode
           ? 'jobs'
-          : 'overview';
+          : rawTab === 'online' && !readonlyMode
+            ? 'online'
+            : 'overview';
 
   const handleSelectTab = (tab: OpsTab) => {
     const next = new URLSearchParams(searchParams);
@@ -129,6 +133,11 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
             label: '搬移任務',
             icon: <FolderInput className="h-3.5 w-3.5" />,
           },
+          {
+            id: 'online' as OpsTab,
+            label: '線上查詢',
+            icon: <Globe className="h-3.5 w-3.5" />,
+          },
         ]
       : []),
   ];
@@ -190,6 +199,14 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
         <TransferJobsPanel
           onOpenVideo={onOpenVideo}
           onActiveCountChange={setActiveJobCount}
+        />
+      )}
+
+      {activeTab === 'online' && !readonlyMode && (
+        <OnlineSearchPanel
+          onOpenVideo={onOpenVideo}
+          onImportCompleted={onRefreshOverview}
+          onNotify={onNotify}
         />
       )}
 

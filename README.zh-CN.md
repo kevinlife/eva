@@ -18,7 +18,8 @@
 - **高速检索与筛选**：
   - 支持番号（含旧码变体与压缩键）、演员、中日文片名、片商、发行日期区间与存储池筛选（SQLite FTS5 Trigram 二阶段查询）。
   - 快速筛选列：**`全部作品`、`审查`**（默认 — 最近 30 日（含）内入库、具备磁力链接与封面且尚未于 NAS 在库）、**`NAS 在库`、`仅磁力`、`在库＋磁力`、`无库存记录`**，以及画质与资产条件（与后端权重逻辑一致，全设备自动折行显示）：**`清晰无码` ＞ `4K` ＞ `无码` ＞ `中字` ＞ `仅封面` ＞ `多档版本` ＞ `缺片名` ＞ `FC2`**。
-  - 精简导航与系统运维：移除顶部导航栏中央四颗分页按钮（左上角品牌标志返回首页、右侧按钮进入 **「系统运维」**，只读模式显示「典藏统计」）；「系统运维」通过分页栏（`?tab=overview|lookup|triage|jobs`）整合 **NAS 扫描**、**旧路径反查**、**待识别转正** 与 **搬移任务**（后两项于只读模式自动隐藏），移动端底部导航精简为 **「检索」** 与 **「系统运维」** 两项。存储池挂载状态支持 Docker 容器通用路径自动映射并排除未挂载的空占位目录。
+  - 精简导航与系统运维：移除顶部导航栏中央四颗分页按钮（左上角品牌标志返回首页、右侧按钮进入 **「系统运维」**，只读模式显示「典藏统计」）；「系统运维」通过分页栏（`?tab=overview|lookup|triage|jobs|online`）整合 **NAS 扫描**、**旧路径反查**、**待识别转正**、**搬移任务** 与 **在线查询**（管理与运维功能一律于只读模式隐藏），移动端底部导航精简为 **「检索」** 与 **「系统运维」** 两项。存储池挂载状态支持 Docker 容器通用路径自动映射并排除未挂载的空占位目录。
+  - **在线查询与后台导入（仅非只读模式显示）**：通过 JAV-Pilot 实时支持 **番号查询**（单笔／多笔，实时取磁力且 `FC2` 自动切源）与 **演员查询**（快速清单预览，写入 DB 时才逐笔补抓磁力）。结果自动比对 `mv.db` 标注「未收录／DB 已有／NAS 已在库」并默认仅勾选未收录作品；提供防盗链封面预览代理（含 SSRF 内网阻挡）、轻量后台进度轮询写入 DB（默认同步下载封面至 `EVA_COVERS` 并建 WebP 缩略图），严格保护 `is_metadata_locked = 1` 并写入 `ingestion_runs` 审计记录。
   - **一键入库（仅非只读＋标准番号作品显示）**：详情页提供 **「入库」** 按钮与确认窗口，递归扫描 `EVA_INBOX_DIR`（含子目录与散档），检测并阻挡未完成 `.aria2`/`.part`/`.!qb`/`.tmp` 下载档；视频／字幕／`.nfo` 采用完整 **SHA-256 重读校验**搬移至 `JCD_AVS`（三层目录）或 `JCD_FC2`（`FC2` 开头扁平目录），封面分离归档至 `EVA_COVERS` 并建立 WebP 缩略图，略过 `.torrent`/`.url`/`.html`/`.txt` 等杂档且默认勾选清理来源目录／空父层；搬移采用单工 FIFO 后台队列并永久留存于 `mv.db`（`transfer_jobs`），可在 **「搬移任务」** 分页实时监控进度与查询历史逐档明细。
   - **一键磁力下载（仅非只读＋无 NAS 在库作品显示）**：磁力卡片提供 **「Aria2 下载」** 与 **「115lite 下载」** 按钮，点击先弹出二次确认窗口（`POST /api/downloads/submit` 具只读与在库双重防呆）。
   - 智能路径检测：主搜索栏粘贴 `/`、`\\` 或 `CACHEDEV` 片段时，自动提示一键跳转「旧路径反查」。
@@ -75,7 +76,7 @@ chmod 600 .env
 cd /path/to/prod/Eva
 docker compose up -d --build
 ```
-- `docker-compose.yml` 内部统一使用通用容器路径（`/app/data`、`/app/backups`、`/app/covers`、`/app/avs`、`/app/inbox`、`/app/logs`），主机端真实路径（含入库来源 `EVA_HOST_INBOX_DIR`）与选填下载器变量（`ARIA2_*`、`LITE115_*`）一律由 `.env` 注入透传。
+- `docker-compose.yml` 内部统一使用通用容器路径（`/app/data`、`/app/backups`、`/app/covers`、`/app/avs`、`/app/inbox`、`/app/javpilot`、`/app/logs`），主机端真实路径（含入库来源 `EVA_HOST_INBOX_DIR` 与只读挂载的 `EVA_HOST_JAVPILOT_DIR`）与选填服务变量（`ARIA2_*`、`LITE115_*`、`JAV_PILOT_*`）一律由 `.env` 注入透传。
 - 若冷存储为可能离线的 CIFS/SMB 挂载点，可在 `.env` 设置父层本机目录 `EVA_HOST_AVS_MOUNT` 与对应的 `EVA_CONTAINER_AVS_ROOT`；通过 `rslave` 挂载传播（开放写入以支持入库搬移）可确保冷存储关机时容器仍能正常启动，上线重新挂载后自动恢复可见。
 - 日后更新正式环境：`git pull && docker compose up -d --build`
 - 默认对外端口：**`8788`**（可用 `EVA_PORT` 覆写）
@@ -137,7 +138,7 @@ docker compose -f docker-compose.viewer.yml up -d --build
 
 ## 五、开发与测试
 ```bash
-# 后端与 API 测试（29 项）
+# 后端与 API 测试（31 项）
 python3 -m unittest discover -s tests -v
 
 # 前端组件架构与类型检查（于 web-react/）
