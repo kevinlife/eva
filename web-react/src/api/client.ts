@@ -1,23 +1,21 @@
 import type {
   DownloadSubmitPayload,
   DownloadSubmitResponse,
+  FillVideoCoverResponse,
   HealthResponse,
+  HotFacetsResponse,
   IntakePreviewResponse,
-  LocationLookupResponse,
   OverviewStatsResponse,
   PilotImportTaskResponse,
   PilotMetadataLookupResponse,
   PilotSearchItem,
   PilotSearchMode,
   PilotSearchResponse,
-  PromotePreviewResponse,
-  ScannerStatusResponse,
   SearchQueryParams,
   SearchResponse,
   TopActorItem,
   TransferJobItem,
   TransferJobsListResponse,
-  TriageStatus,
   VideoDetailResponse,
   VideoPatchPayload,
 } from '../types/eva';
@@ -71,6 +69,13 @@ export function fetchTopActors(q = '', limit = 24): Promise<{ readonly items: re
   return requestJson(`/api/actors/top?${params.toString()}`);
 }
 
+export function fetchHotFacets(q = '', limit = 60): Promise<HotFacetsResponse> {
+  const params = new URLSearchParams();
+  if (q.trim()) params.set('q', q.trim());
+  params.set('limit', String(limit));
+  return requestJson<HotFacetsResponse>(`/api/ops/hot-facets?${params.toString()}`);
+}
+
 export function searchVideos(query: SearchQueryParams): Promise<SearchResponse> {
   const params = new URLSearchParams();
   if (query.q.trim()) params.set('q', query.q.trim());
@@ -87,6 +92,8 @@ export function searchVideos(query: SearchQueryParams): Promise<SearchResponse> 
   if (query.has_cover) params.set('has_cover', '1');
   if (query.code_prefix.trim()) params.set('code_prefix', query.code_prefix.trim());
   if (query.actor.trim()) params.set('actor', query.actor.trim());
+  if (query.maker.trim()) params.set('maker', query.maker.trim());
+  if (query.series.trim()) params.set('series', query.series.trim());
   params.set('sort', query.sort);
   params.set('page', String(query.page));
   params.set('page_size', String(query.page_size));
@@ -103,78 +110,6 @@ export function patchVideo(
 ): Promise<VideoDetailResponse> {
   return requestJson<VideoDetailResponse>(`/api/videos/${videoId}`, {
     method: 'PATCH',
-    body: JSON.stringify(payload),
-  });
-}
-
-export function lookupLocations(q: string, limit = 50): Promise<LocationLookupResponse> {
-  const params = new URLSearchParams({ q: q.trim(), limit: String(limit) });
-  return requestJson<LocationLookupResponse>(`/api/locations/lookup?${params.toString()}`);
-}
-
-export function fetchTriageList(
-  status: TriageStatus,
-  page = 1,
-  pageSize = 24
-): Promise<SearchResponse> {
-  const params = new URLSearchParams({
-    status,
-    page: String(page),
-    page_size: String(pageSize),
-  });
-  return requestJson<SearchResponse>(`/api/triage?${params.toString()}`);
-}
-
-export function fetchPromotePreview(
-  videoId: number,
-  code: string
-): Promise<PromotePreviewResponse> {
-  const params = new URLSearchParams({ code: code.trim() });
-  return requestJson<PromotePreviewResponse>(
-    `/api/triage/${videoId}/promote-preview?${params.toString()}`
-  );
-}
-
-export function executePromote(
-  videoId: number,
-  payload: { readonly code: string; readonly perform_disk_move: boolean; readonly note?: string }
-): Promise<{
-  readonly target_video_id: number;
-  readonly canonical_code: string;
-  readonly merged: boolean;
-  readonly batch_id: string;
-}> {
-  return requestJson(`/api/triage/${videoId}/promote`, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
-}
-
-export function runCollectUncoded(payload: {
-  readonly dry_run: boolean;
-  readonly perform_disk_move: boolean;
-}): Promise<{
-  readonly dry_run: boolean;
-  readonly planned_count: number;
-  readonly batch_id: string | null;
-}> {
-  return requestJson('/api/triage/collect-uncoded', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
-}
-
-export function fetchScannerStatus(): Promise<ScannerStatusResponse> {
-  return requestJson<ScannerStatusResponse>('/api/scanner/status');
-}
-
-export function triggerNasScan(payload: {
-  readonly dry_run: boolean;
-  readonly compute_quick_hash_on_backfill: boolean;
-  readonly sync?: boolean;
-}): Promise<{ readonly status: string; readonly started_at: string }> {
-  return requestJson('/api/scanner/run', {
-    method: 'POST',
     body: JSON.stringify(payload),
   });
 }
@@ -250,6 +185,16 @@ export function lookupPilotMetadata(code: string): Promise<PilotMetadataLookupRe
   return requestJson<PilotMetadataLookupResponse>('/api/pilot/metadata-lookup', {
     method: 'POST',
     body: JSON.stringify({ code: code.trim() }),
+  });
+}
+
+export function fillVideoCoverFromUrl(
+  videoId: number,
+  coverUrl: string
+): Promise<FillVideoCoverResponse> {
+  return requestJson<FillVideoCoverResponse>(`/api/videos/${videoId}/cover-from-url`, {
+    method: 'POST',
+    body: JSON.stringify({ cover_url: coverUrl.trim() }),
   });
 }
 

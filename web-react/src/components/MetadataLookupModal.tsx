@@ -106,7 +106,7 @@ export const MetadataLookupModal: React.FC<MetadataLookupModalProps> = ({
                 資料補齊（JAV-Pilot 單選確認）
               </h2>
               <p className="text-[11px] text-ink-muted dark:text-ink-muted">
-                請選擇 1 筆資料帶入編輯表單；空白欄位將保留表單原值，不會直接寫入資料庫。
+                請選擇 1 筆資料帶入編輯表單；空白欄位將保留表單原值。若作品原本缺少本機封面且候選有圖，帶入時將立即補齊本機封面。
               </p>
             </div>
           </div>

@@ -18,10 +18,9 @@ from eva.core.settings import EvaSettings, PROJECT_ROOT, load_settings
 
 _VIDEO_ID_RE = re.compile(r"^/api/videos/(\d+)$")
 _MEDIA_THUMB_RE = re.compile(r"^/api/media/(\d+)/thumb$")
-_TRIAGE_PREVIEW_RE = re.compile(r"^/api/triage/(\d+)/promote-preview$")
-_TRIAGE_PROMOTE_RE = re.compile(r"^/api/triage/(\d+)/promote$")
 _VIDEO_INTAKE_PREVIEW_RE = re.compile(r"^/api/videos/(\d+)/intake-preview$")
 _VIDEO_INTAKE_RE = re.compile(r"^/api/videos/(\d+)/intake$")
+_VIDEO_COVER_FILL_RE = re.compile(r"^/api/videos/(\d+)/cover-from-url$")
 _JOB_ID_RE = re.compile(r"^/api/jobs/(\d+)$")
 _PILOT_IMPORT_TASK_RE = re.compile(r"^/api/pilot/import/([A-Za-z0-9_-]+)$")
 
@@ -148,6 +147,14 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, srv.service.get_overview_stats())
                 return
 
+            if path == "/api/ops/hot-facets":
+                res = srv.service.get_hot_facets(
+                    q=_qs_first(qs, "q"),
+                    limit=_qs_int(qs, "limit", 60),
+                )
+                self._send_json(HTTPStatus.OK, res)
+                return
+
             if path == "/api/actors/top":
                 data = srv.service.get_top_actors(
                     q=_qs_first(qs, "q"),
@@ -174,6 +181,8 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                     has_cover=_qs_bool(qs, "has_cover"),
                     code_prefix=_qs_first(qs, "code_prefix") or ("FC2" if _qs_bool(qs, "is_fc2") else ""),
                     actor=_qs_first(qs, "actor"),
+                    maker=_qs_first(qs, "maker"),
+                    series=_qs_first(qs, "series"),
                     sort=_qs_first(qs, "sort", "release_desc"),
                     page=_qs_int(qs, "page", 1),
                     page_size=_qs_int(qs, "page_size", 24),
@@ -188,29 +197,6 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                     self._send_error_json(HTTPStatus.NOT_FOUND, "找不到指定的作品")
                     return
                 self._send_json(HTTPStatus.OK, detail)
-                return
-
-            if path == "/api/locations/lookup":
-                res = srv.service.lookup_locations(
-                    _qs_first(qs, "q"),
-                    limit=_qs_int(qs, "limit", 50),
-                )
-                self._send_json(HTTPStatus.OK, res)
-                return
-
-            if path == "/api/triage":
-                res = srv.service.list_triage(
-                    status=_qs_first(qs, "status", "unidentified"),
-                    page=_qs_int(qs, "page", 1),
-                    page_size=_qs_int(qs, "page_size", 24),
-                )
-                self._send_json(HTTPStatus.OK, res)
-                return
-
-            m_prev = _TRIAGE_PREVIEW_RE.match(path)
-            if m_prev:
-                res = srv.service.preview_promote(int(m_prev.group(1)), _qs_first(qs, "code"))
-                self._send_json(HTTPStatus.OK, res)
                 return
 
             m_thumb = _MEDIA_THUMB_RE.match(path)
@@ -244,10 +230,6 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                     },
                     allow_gzip=False,
                 )
-                return
-
-            if path == "/api/scanner/status":
-                self._send_json(HTTPStatus.OK, srv.service.get_scanner_status())
                 return
 
             m_iprev = _VIDEO_INTAKE_PREVIEW_RE.match(path)
@@ -343,18 +325,6 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
             return
         path = unquote(urlparse(self.path).path)
         try:
-            if path == "/api/scanner/run":
-                payload = self._read_json_body()
-                res = srv.service.trigger_nas_scan(
-                    dry_run=bool(payload.get("dry_run", True)),
-                    backfill_hash=bool(
-                        payload.get("compute_quick_hash_on_backfill", payload.get("backfill_hash", False))
-                    ),
-                    sync=bool(payload.get("sync", False)),
-                )
-                self._send_json(HTTPStatus.OK, res)
-                return
-
             if path == "/api/ops/backup":
                 res = srv.service.create_backup()
                 self._send_json(HTTPStatus.OK, res)
@@ -378,11 +348,13 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, res)
                 return
 
-            if path == "/api/triage/collect-uncoded":
+            m_cov = _VIDEO_COVER_FILL_RE.match(path)
+            if m_cov:
                 payload = self._read_json_body()
-                res = srv.service.collect_uncoded(
-                    dry_run=bool(payload.get("dry_run", True)),
-                    perform_disk_move=bool(payload.get("perform_disk_move", False)),
+                cover_url = str(payload.get("cover_url") or "").strip()
+                res = srv.service.fill_video_cover_from_url(
+                    int(m_cov.group(1)),
+                    cover_url=cover_url,
                 )
                 self._send_json(HTTPStatus.OK, res)
                 return
@@ -429,18 +401,6 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                     items=raw_items,
                     download_cover=bool(payload.get("download_cover", True)),
                     sync=bool(payload.get("sync", False)),
-                )
-                self._send_json(HTTPStatus.OK, res)
-                return
-
-            m_prom = _TRIAGE_PROMOTE_RE.match(path)
-            if m_prom:
-                payload = self._read_json_body()
-                res = srv.service.execute_promote(
-                    int(m_prom.group(1)),
-                    str(payload.get("code") or ""),
-                    perform_disk_move=bool(payload.get("perform_disk_move", False)),
-                    note=payload.get("note"),
                 )
                 self._send_json(HTTPStatus.OK, res)
                 return

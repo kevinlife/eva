@@ -5,11 +5,8 @@ import AmbientOrb from './components/AmbientOrb';
 import DetailDrawer from './components/DetailDrawer';
 import IntakeModal from './components/IntakeModal';
 import MobileBottomDock from './components/MobileBottomDock';
-import PromoteModal from './components/PromoteModal';
-import ScanModal from './components/ScanModal';
 import ToastHost from './components/ToastHost';
 import TopNavBar from './components/TopNavBar';
-import { useScanner } from './hooks/useScanner';
 import { useThemePrefs } from './hooks/useThemePrefs';
 import { useToast } from './hooks/useToast';
 import { useVideoDetail } from './hooks/useVideoDetail';
@@ -34,10 +31,7 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
 
   const [overview, setOverview] = useState<OverviewStatsResponse | null>(null);
   const [readonlyMode, setReadonlyMode] = useState(false);
-  const [scanModalOpen, setScanModalOpen] = useState(false);
-  const [promoteVideoId, setPromoteVideoId] = useState<number | null>(null);
   const [intakeVideoId, setIntakeVideoId] = useState<number | null>(null);
-  const [triageVersion, setTriageVersion] = useState(0);
   // 純記憶體狀態（不寫入 localStorage）：預設隱藏首頁所有縮圖
   const [showHomeCovers, setShowHomeCovers] = useState(false);
 
@@ -54,14 +48,6 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
     loadOverview();
   }, [loadOverview]);
 
-  const handleScanCompleted = useCallback(() => {
-    pushToast('NAS 增量掃描已完成，已更新統計與作品清單', 'success');
-    loadOverview();
-    search.refresh();
-  }, [pushToast, loadOverview, search]);
-
-  const scanner = useScanner(handleScanCompleted);
-
   const handleSaveMetadata = useCallback(
     async (payload: VideoPatchPayload) => {
       try {
@@ -74,22 +60,6 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
       }
     },
     [detailState, pushToast, search, loadOverview]
-  );
-
-  const handlePromoted = useCallback(
-    (targetVideoId: number, canonicalCode: string, merged: boolean) => {
-      pushToast(
-        merged
-          ? `已完成轉正並合併至既有作品 ${canonicalCode}`
-          : `已完成轉正歸檔：${canonicalCode}`,
-        'success'
-      );
-      setTriageVersion((v) => v + 1);
-      search.refresh();
-      loadOverview();
-      detailState.openVideo(targetVideoId);
-    },
-    [pushToast, search, loadOverview, detailState]
   );
 
   const handleIntakeCompleted = useCallback(
@@ -105,6 +75,17 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
       }
     },
     [pushToast, search, loadOverview, detailState]
+  );
+
+  const handleCoverFilled = useCallback(
+    (videoId: number) => {
+      if (detailState.selectedId === videoId) {
+        detailState.reloadDetail(true);
+      }
+      search.refresh();
+      loadOverview();
+    },
+    [detailState, search, loadOverview]
   );
 
   const handleSelectActorGlobal = useCallback(
@@ -131,7 +112,6 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
         colorMode={theme.colorMode}
         pathMode={theme.pathMode}
         overview={overview}
-        scanRunning={Boolean(scanner.status?.running)}
         readonlyMode={readonlyMode}
         showHomeCovers={showHomeCovers}
         onToggleHomeCovers={() => setShowHomeCovers((v) => !v)}
@@ -162,36 +142,16 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
                 readonlyMode={readonlyMode}
                 showHomeCovers={showHomeCovers}
                 onUpdateFilter={search.updateFilter}
+                onApplyFacetFilter={search.applyFacetFilter}
                 onResetFilters={search.resetFilters}
                 onChangeLayoutMode={theme.setLayoutMode}
                 onOpenVideo={detailState.openVideo}
                 onSaveMetadata={handleSaveMetadata}
-                onOpenPromote={setPromoteVideoId}
+                onCoverFilled={handleCoverFilled}
                 onOpenIntake={setIntakeVideoId}
                 onCopyText={copyText}
                 onNotify={pushToast}
               />
-            }
-          />
-          <Route
-            path="/lookup"
-            element={
-              <Navigate
-                to={`/ops?tab=lookup${
-                  location.search ? `&${location.search.replace(/^\?/, '')}` : ''
-                }`}
-                replace
-              />
-            }
-          />
-          <Route
-            path="/triage"
-            element={
-              readonlyMode ? (
-                <Navigate to="/" replace />
-              ) : (
-                <Navigate to="/ops?tab=triage" replace />
-              )
             }
           />
           <Route
@@ -200,18 +160,16 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
               <SystemOpsPage
                 overview={overview}
                 pathMode={theme.pathMode}
-                scanRunning={Boolean(scanner.status?.running)}
-                triageVersion={triageVersion}
                 readonlyMode={readonlyMode}
                 onRefreshOverview={loadOverview}
-                onOpenScanModal={() => setScanModalOpen(true)}
                 onOpenVideo={detailState.openVideo}
-                onOpenPromote={setPromoteVideoId}
                 onCopyText={copyText}
                 onNotify={pushToast}
               />
             }
           />
+          <Route path="/lookup" element={<Navigate to="/" replace />} />
+          <Route path="/triage" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
 
@@ -229,39 +187,18 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
         onSelectActor={handleSelectActorGlobal}
         onCopyText={copyText}
         onSaveMetadata={handleSaveMetadata}
-        onOpenPromote={setPromoteVideoId}
+        onCoverFilled={handleCoverFilled}
         onOpenIntake={setIntakeVideoId}
         onNotify={pushToast}
       />
 
       {!readonlyMode && (
-        <>
-          <PromoteModal
-            videoId={promoteVideoId}
-            onClose={() => setPromoteVideoId(null)}
-            onPromoted={handlePromoted}
-          />
-
-          <IntakeModal
-            videoId={intakeVideoId}
-            onClose={() => setIntakeVideoId(null)}
-            onCompleted={handleIntakeCompleted}
-            onGoToJobs={() => navigate('/ops?tab=jobs')}
-          />
-
-          <ScanModal
-            open={scanModalOpen}
-            status={scanner.status}
-            submitting={scanner.submitting}
-            error={scanner.error}
-            onClose={() => setScanModalOpen(false)}
-            onRefreshStatus={scanner.refreshStatus}
-            onStartScan={async (opts) => {
-              await scanner.startScan(opts);
-              pushToast(opts.dry_run ? '已啟動 NAS 唯讀預覽掃描' : '已啟動 NAS 正式寫入掃描', 'info');
-            }}
-          />
-        </>
+        <IntakeModal
+          videoId={intakeVideoId}
+          onClose={() => setIntakeVideoId(null)}
+          onCompleted={handleIntakeCompleted}
+          onGoToJobs={() => navigate('/ops?tab=jobs')}
+        />
       )}
 
       <ToastHost toasts={toasts} onDismiss={dismissToast} />

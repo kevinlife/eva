@@ -4,14 +4,13 @@ import type {
   SortField,
   SortOption,
   StockFilter,
-  TriageStatus,
 } from '../types/eva';
 
 export const APP_BRAND = {
   title: '小姐姐狂想曲',
   subtitleHealing: '靜謐私人影音典藏檢索',
   heroDescription:
-    '整合 NAS 多儲存池實體庫存、冷熱分離封面、歷史搬移軌跡與 _LTX 優先磁力檢索，支援毫秒級番號／演員／路徑反查。',
+    '整合 NAS 多儲存池實體庫存、冷熱分離封面、歷史搬移軌跡與 _LTX 優先磁力檢索，支援毫秒級番號／演員／片名檢索。',
   footerTagline: '小姐姐狂想曲 · Project Eva SQLite WAL + FTS5 Trigram',
 } as const;
 
@@ -78,28 +77,6 @@ export const SORT_OPTIONS: readonly {
   { id: 'code_desc', label: '番號字典序（Z-A）' },
 ];
 
-export const TRIAGE_TABS: readonly {
-  readonly id: TriageStatus;
-  readonly label: string;
-  readonly hint: string;
-}[] = [
-  {
-    id: 'unidentified',
-    label: '待識別作品',
-    hint: '尚未辨識出標準番號的影片，可點擊「轉正」歸檔或合併至既有番號。',
-  },
-  {
-    id: 'uncoded',
-    label: '確認無番號',
-    hint: '已由人工確認無正式番號，集中收錄於 JCD_AVS/!/ 區域。',
-  },
-  {
-    id: 'code_only',
-    label: '缺片名待補完',
-    hint: '已有番號但尚缺標題 Metadata 的作品，可人工編輯鎖定或執行 CLI enrich 補完。',
-  },
-];
-
 export const ACTION_LABELS: Readonly<Record<string, string>> = {
   initial_import: '初次入庫',
   move: '路徑搬移',
@@ -121,17 +98,12 @@ export const LOCATION_STATE_LABELS: Readonly<Record<string, string>> = {
 };
 
 export const SEARCH_PLACEHOLDERS = {
-  catalog: '搜尋番號、演員、片名、片商，或貼上舊路徑反查…（按 / 聚焦）',
-  lookup: '貼上 Linux / SMB 舊路徑、資料夾名或檔名片段（如 PSE、CACHEDEV3、ABP-003）…',
-  promoteCode: '輸入標準番號（如 SNOS-535、ABP-003）',
+  catalog: '搜尋番號、演員、片名、片商…（按 / 聚焦）',
 } as const;
 
 export const EMPTY_MESSAGES = {
   noResults: '找不到符合條件的典藏作品，請嘗試調整搜尋詞或清除篩選條件。',
   selectForSplit: '請從左側清單點選一部作品，右側將即時顯示封面、實體位置履歷與 _LTX 優先磁力連結。',
-  lookupIdle: '輸入任意歷史路徑片段即可毫秒反查該檔案目前在 NAS 的最新落腳處與對應作品。',
-  lookupEmpty: '查無匹配的歷史或現役實體路徑紀錄。',
-  triageEmpty: '太棒了！此分類目前沒有待處理項目。',
 } as const;
 
 export function formatBytes(bytes: number | null | undefined): string {
@@ -149,16 +121,4 @@ export function formatBytes(bytes: number | null | undefined): string {
 
 export function formatNumber(n: number | null | undefined): string {
   return Number(n || 0).toLocaleString('zh-Hant-TW');
-}
-
-export function looksLikePath(input: string): boolean {
-  const s = input.trim();
-  if (!s) return false;
-  return (
-    s.includes('/') ||
-    s.includes('\\') ||
-    /CACHEDEV/i.test(s) ||
-    /Arzon\/_D/i.test(s) ||
-    /^(PSE|CSD|JCD|AVS)[/\\]/i.test(s)
-  );
 }

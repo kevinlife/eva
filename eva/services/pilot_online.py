@@ -385,8 +385,8 @@ def search_pilot_online(
     }
 
 
-def _validate_public_http_url(url: str) -> str:
-    """驗證預覽代理目標網址為公開 http/https 位址，阻擋 SSRF（loopback / 私有 / link-local IP）。"""
+def _validate_public_http_url(url: str, *, resolve_dns: bool = True) -> str:
+    """驗證預覽代理與封面下載目標網址為公開 http/https 位址，阻擋 SSRF（loopback / 私有 / link-local IP）。"""
     raw = str(url or "").strip()
     parsed = urlparse(raw)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
@@ -403,20 +403,160 @@ def _validate_public_http_url(url: str) -> str:
     except ValueError as exc:
         if "禁止存取" in str(exc):
             raise
-        # 網域名稱：解析後檢查所有 IP
-        try:
-            infos = socket.getaddrinfo(host, None)
-        except socket.gaierror as gexc:
-            raise ValueError(f"無法解析圖片主機：{host}") from gexc
-        for info in infos:
-            ip_str = info[4][0]
+        if resolve_dns:
+            # 網域名稱：解析後檢查所有 IP
             try:
-                ip_obj = ipaddress.ip_address(ip_str)
-            except ValueError:
-                continue
-            if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved or ip_obj.is_multicast:
-                raise ValueError("禁止存取內部網路位址")
+                infos = socket.getaddrinfo(host, None)
+            except socket.gaierror as gexc:
+                raise ValueError(f"無法解析圖片主機：{host}") from gexc
+            for info in infos:
+                ip_str = info[4][0]
+                try:
+                    ip_obj = ipaddress.ip_address(ip_str)
+                except ValueError:
+                    continue
+                if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved or ip_obj.is_multicast:
+                    raise ValueError("禁止存取內部網路位址")
     return raw
+
+
+def fill_video_cover_from_url(
+    settings: EvaSettings,
+    *,
+    video_id: int,
+    cover_url: str,
+    cover_downloader: Callable[[HttpClient, str, Path], tuple[bool, int, str]] | None = None,
+) -> dict[str, Any]:
+    """為缺少本機封面的作品即時下載並登記封面至 EVA_COVERS，並預建 WebP 縮圖。
+
+    設計原則：
+    - 嚴格遵守冷熱分離（僅寫入 EVA_COVERS，不寫入 JCD_AVS / JCD_FC2）。
+    - 若作品已有現役本機封面（present cover/fanart），直接略過不覆蓋。
+    - 僅寫入 media_files / physical_locations，不修改 videos 主表 metadata（亦不受 is_metadata_locked 阻擋）。
+    """
+    raw_url = str(cover_url or "").strip()
+    if not raw_url:
+        raise ValueError("缺少有效的封面網址")
+
+    # 先做協定與文字型 IP 的 SSRF 檢查（無需 DNS），再確認作品存在與否
+    safe_url = _validate_public_http_url(raw_url, resolve_dns=False)
+    up_url = upgrade_cover_url(safe_url)
+    up_url = _validate_public_http_url(up_url, resolve_dns=False)
+
+    resolve_dns = cover_downloader is None
+
+    conn = connect_db(settings.db_path, busy_timeout_ms=settings.busy_timeout_ms, read_only=False)
+    try:
+        vrow = conn.execute(
+            "SELECT video_id, canonical_code, code_status FROM videos WHERE video_id = ? AND merged_into_video_id IS NULL",
+            (int(video_id),),
+        ).fetchone()
+        if not vrow:
+            raise LookupError("找不到指定的作品")
+
+        existing_cov = conn.execute(
+            """
+            SELECT file_id, relative_path FROM media_files
+            WHERE video_id = ? AND asset_type IN ('cover', 'fanart') AND status = 'present'
+            LIMIT 1
+            """,
+            (int(video_id),),
+        ).fetchone()
+        if existing_cov:
+            return {
+                "ok": True,
+                "video_id": int(video_id),
+                "downloaded": False,
+                "skipped": True,
+                "reason": "作品已有本機封面",
+                "file_id": int(existing_cov["file_id"]),
+                "relative_path": str(existing_cov["relative_path"]),
+            }
+
+        # 真正要發出外部請求前執行完整 DNS SSRF 驗證
+        if resolve_dns:
+            up_url = _validate_public_http_url(up_url, resolve_dns=True)
+
+        root_ids = ensure_storage_roots(conn, settings)
+        cover_root_id = root_ids.get("EVA_COVERS")
+        if cover_root_id is None:
+            raise RuntimeError("找不到 EVA_COVERS 儲存池設定")
+
+        raw_canon = str(vrow["canonical_code"] or "").strip()
+        canon = (normalize_code(raw_canon) or raw_canon) if raw_canon else ""
+        ext = PurePosixPath(up_url.split("?", 1)[0]).suffix.lower()
+        if ext not in (".jpg", ".jpeg", ".png", ".webp"):
+            ext = ".jpg"
+
+        if canon:
+            cov_dir_rel = compute_coded_target_dir(canon)
+            filename = f"{canon}-cover{ext}"
+        else:
+            cov_dir_rel = f"!/{int(video_id)}"
+            filename = f"video-{int(video_id)}-cover{ext}"
+
+        existing_cov_rels = {
+            str(r["relative_path"]).lower()
+            for r in conn.execute(
+                "SELECT relative_path FROM media_files WHERE storage_root_id = ? AND status = 'present'",
+                (cover_root_id,),
+            ).fetchall()
+        }
+        cov_rel = choose_non_duplicate_relpath(cov_dir_rel, filename, existing_cov_rels)
+        cov_abs = settings.cover_dir / cov_rel
+
+        dl_fn = cover_downloader or download_and_validate_cover
+        http_client = HttpClient(
+            proxy=settings.http_proxy or None,
+            timeout=settings.http_timeout_sec,
+            delay_sec=0.0,
+            retries=1,
+        )
+        ok, _, info_msg = dl_fn(http_client, up_url, cov_abs)
+        if not ok or not cov_abs.is_file():
+            raise RuntimeError(f"封面下載失敗：{info_msg}")
+
+        st = cov_abs.stat()
+        with EvaWriter(conn=conn, auto_fts=False) as writer:
+            file_id, _ = writer.upsert_media_file_and_location(
+                video_id=int(video_id),
+                storage_root_id=cover_root_id,
+                relative_path=cov_rel,
+                size_bytes=int(st.st_size),
+                mtime_ns=int(st.st_mtime_ns),
+                inode=int(st.st_ino),
+                dev_id=int(st.st_dev),
+                quick_hash=compute_quick_hash(cov_abs),
+                asset_type="cover",
+                is_primary=1,
+                evidence_source="web_metadata_fill",
+                origin_tag="jav_pilot_lookup",
+                ts=now_utc8_str(),
+            )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+    if pillow_available():
+        for w in DEFAULT_THUMB_WIDTHS:
+            try:
+                cf = build_thumb_cache_path(settings.thumb_cache_dir, cov_rel, w)
+                generate_webp_thumb(cov_abs, cf, w)
+            except Exception:
+                pass
+
+    return {
+        "ok": True,
+        "video_id": int(video_id),
+        "downloaded": True,
+        "skipped": False,
+        "file_id": int(file_id),
+        "relative_path": cov_rel,
+        "cover_url": up_url,
+    }
 
 
 def fetch_cover_preview_bytes(settings: EvaSettings, url: str) -> tuple[bytes, str]:

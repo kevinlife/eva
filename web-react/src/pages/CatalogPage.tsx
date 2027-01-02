@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { APP_BRAND, EMPTY_MESSAGES, formatNumber } from '../data/mockData';
 import type {
   LayoutMode,
@@ -37,11 +37,17 @@ export interface CatalogPageProps {
     key: K,
     value: SearchQueryParams[K]
   ) => void;
+  readonly onApplyFacetFilter: (facet: {
+    readonly actor?: string;
+    readonly maker?: string;
+    readonly series?: string;
+    readonly code_prefix?: string;
+  }) => void;
   readonly onResetFilters: () => void;
   readonly onChangeLayoutMode: (mode: LayoutMode) => void;
   readonly onOpenVideo: (videoId: number) => void;
   readonly onSaveMetadata: (payload: VideoPatchPayload) => Promise<void>;
-  readonly onOpenPromote: (videoId: number) => void;
+  readonly onCoverFilled?: (videoId: number) => void;
   readonly onOpenIntake?: (videoId: number) => void;
   readonly onCopyText: (text: string, label: string) => void;
   readonly onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
@@ -64,28 +70,38 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   readonlyMode = false,
   showHomeCovers = false,
   onUpdateFilter,
+  onApplyFacetFilter,
   onResetFilters,
   onChangeLayoutMode,
   onOpenVideo,
   onSaveMetadata,
-  onOpenPromote,
+  onCoverFilled,
   onOpenIntake,
   onCopyText,
   onNotify,
 }) => {
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // 支援外部連結帶入 ?actor=xxx 快速篩選演員（切換為全部作品避免受限於預設審查條件）
+  // 支援外部連結帶入 ?actor= / ?maker= / ?series= / ?code_prefix= 快速篩選（自動切至全部作品）
   useEffect(() => {
     const actorParam = searchParams.get('actor');
-    if (actorParam && actorParam !== query.actor) {
-      onUpdateFilter('stock', 'all');
-      onUpdateFilter('actor', actorParam);
-      searchParams.delete('actor');
-      setSearchParams(searchParams, { replace: true });
-    }
-  }, [searchParams, setSearchParams, query.actor, onUpdateFilter]);
+    const makerParam = searchParams.get('maker');
+    const seriesParam = searchParams.get('series');
+    const prefixParam = searchParams.get('code_prefix');
+    if (!actorParam && !makerParam && !seriesParam && !prefixParam) return;
+    onApplyFacetFilter({
+      actor: actorParam ?? '',
+      maker: makerParam ?? '',
+      series: seriesParam ?? '',
+      code_prefix: prefixParam ?? '',
+    });
+    const next = new URLSearchParams(searchParams);
+    next.delete('actor');
+    next.delete('maker');
+    next.delete('series');
+    next.delete('code_prefix');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, onApplyFacetFilter]);
 
   const isFoldableSplit = viewport === 'foldable' && layoutMode === 'auto';
   const isMobile = viewport === 'mobile';
@@ -106,10 +122,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   const handleSelectActor = (actorName: string) => {
     onUpdateFilter('actor', actorName);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleJumpToLookup = (fragment: string) => {
-    navigate(`/ops?tab=lookup&q=${encodeURIComponent(fragment.trim())}`);
   };
 
   const availableRoots = overview?.storage_roots || [];
@@ -145,7 +157,6 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
         onUpdateFilter={onUpdateFilter}
         onResetFilters={onResetFilters}
         onChangeLayoutMode={onChangeLayoutMode}
-        onJumpToPathLookup={handleJumpToLookup}
       />
 
       {error && (
@@ -224,7 +235,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   onSelectActor={handleSelectActor}
                   onCopyText={onCopyText}
                   onSaveMetadata={onSaveMetadata}
-                  onOpenPromote={onOpenPromote}
+                  onCoverFilled={onCoverFilled}
                   onOpenIntake={onOpenIntake}
                   onNotify={onNotify}
                 />

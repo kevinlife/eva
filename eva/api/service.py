@@ -4,31 +4,25 @@
 - 二階段高速索引搜尋（EXISTS + FTS5 trigram + 精準番號置頂 + 頁面批次水合）
 - 作品完整詳情（自動跟隨合併作品、三系統路徑、實體位置與遷移時間軸、_LTX 優先磁力）
 - 人工編輯與 Metadata 鎖定保護（同步 videos_fts）
-- 舊路徑反查（locations_fts + LIKE fallback）
-- 待識別轉正預覽、轉正合併與安全檔案搬移（Append-Only Provenance）
 - 封面縮圖冷熱分離代理（優先 EVA_COVERS、防路徑穿越、ETag / 304 快取）
-- NAS 增量掃描背景排程與 SQLite WAL 線上熱備份
+- SQLite WAL 線上熱備份與系統維運服務
 """
 
 from __future__ import annotations
 
-from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 import hashlib
 import mimetypes
 from pathlib import Path, PurePosixPath
 import re
 import sqlite3
-import threading
 import time
 from typing import Any
 
-from eva.core.db import backup_db, connect_db, sync_location_fts, sync_video_fts
-from eva.core.logger import EvaLogger, now_file_ts
+from eva.core.db import backup_db, connect_db, sync_video_fts
+from eva.core.logger import now_file_ts
 from eva.core.normalizer import (
-    choose_non_duplicate_relpath,
     compact_alias_key,
-    compute_coded_target_dir,
     normalize_code,
 )
 from eva.core.path_resolver import (
@@ -48,6 +42,7 @@ from eva.services.intake import (
 from eva.services.pilot_online import (
     PilotImportManager,
     fetch_cover_preview_bytes,
+    fill_video_cover_from_url,
     lookup_pilot_metadata_candidates,
     search_pilot_online,
 )
@@ -77,11 +72,6 @@ class EvaService:
     def __init__(self, settings: EvaSettings | None = None, *, readonly: bool | None = None) -> None:
         self.settings = settings or load_settings()
         self.readonly = bool(self.settings.readonly if readonly is None else readonly)
-        self._scan_lock = threading.Lock()
-        self._scan_running = False
-        self._scan_started_at: str | None = None
-        self._scan_last_result: dict[str, Any] | None = None
-        self._scan_last_error: str | None = None
         self.transfer_jobs = TransferJobManager(self.settings, readonly=self.readonly)
         self.pilot_imports = PilotImportManager(self.settings, readonly=self.readonly)
 
@@ -229,11 +219,35 @@ class EvaService:
                 ).fetchall()
             ]
             db_size = self.settings.db_path.stat().st_size if self.settings.db_path.exists() else 0
+            last_backup: dict[str, Any] | None = None
+            if not self.readonly and self.settings.backup_dir.is_dir():
+                latest_file: Path | None = None
+                latest_mtime = -1.0
+                for cand in self.settings.backup_dir.iterdir():
+                    if not cand.is_file() or cand.suffix.lower() != ".db":
+                        continue
+                    try:
+                        mt = cand.stat().st_mtime
+                    except OSError:
+                        continue
+                    if mt > latest_mtime:
+                        latest_mtime = mt
+                        latest_file = cand
+                if latest_file is not None:
+                    st = latest_file.stat()
+                    tz_utc8 = timezone(timedelta(hours=8))
+                    dt_str = datetime.fromtimestamp(st.st_mtime, tz=tz_utc8).strftime("%Y-%m-%d %H:%M:%S")
+                    last_backup = {
+                        "created_at": dt_str,
+                        "filename": latest_file.name,
+                        "size_bytes": int(st.st_size),
+                    }
             return {
                 "counts": counts,
                 "storage_roots": storage_roots,
                 "recent_runs": recent_runs,
                 "db_size_bytes": db_size,
+                "last_backup": last_backup,
             }
         finally:
             conn.close()
@@ -266,6 +280,132 @@ class EvaService:
         finally:
             conn.close()
 
+    def get_hot_facets(self, *, q: str = "", limit: int = 60) -> dict[str, Any]:
+        """取得四大熱門維度排行（演員、片商、系列、番號前綴），僅非唯讀模式可用。"""
+        self._require_writable()
+        limit = max(1, min(int(limit or 60), 100))
+        q_clean = (q or "").strip()
+        like = f"%{_escape_like(q_clean)}%" if q_clean else ""
+
+        conn = self._connect(read_only=True)
+        try:
+            # 1. 熱門典藏演員
+            actor_params: list[Any] = []
+            actor_where = ""
+            if like:
+                actor_where = "WHERE a.canonical_name LIKE ? ESCAPE '\\'"
+                actor_params.append(like)
+            actor_params.append(limit)
+            actors = [
+                {"label": str(r["label"]), "video_count": int(r["video_count"])}
+                for r in conn.execute(
+                    f"""
+                    SELECT a.canonical_name AS label, COUNT(va.video_id) AS video_count
+                    FROM actors a
+                    JOIN video_actors va ON va.actor_id = a.actor_id
+                    JOIN videos v ON v.video_id = va.video_id AND v.merged_into_video_id IS NULL
+                    {actor_where}
+                    GROUP BY a.actor_id
+                    ORDER BY video_count DESC, label ASC
+                    LIMIT ?
+                    """,
+                    actor_params,
+                ).fetchall()
+            ]
+
+            # 2. 熱門片商（Maker）
+            maker_params: list[Any] = []
+            maker_filter = ""
+            if like:
+                maker_filter = "AND TRIM(maker) LIKE ? ESCAPE '\\'"
+                maker_params.append(like)
+            maker_params.append(limit)
+            makers = [
+                {"label": str(r["label"]), "video_count": int(r["video_count"])}
+                for r in conn.execute(
+                    f"""
+                    SELECT TRIM(maker) AS label, COUNT(*) AS video_count
+                    FROM videos
+                    WHERE merged_into_video_id IS NULL
+                      AND maker IS NOT NULL
+                      AND TRIM(maker) NOT IN ('', '-')
+                      {maker_filter}
+                    GROUP BY TRIM(maker)
+                    ORDER BY video_count DESC, label ASC
+                    LIMIT ?
+                    """,
+                    maker_params,
+                ).fetchall()
+            ]
+
+            # 3. 熱門系列（Series）
+            series_params: list[Any] = []
+            series_filter = ""
+            if like:
+                series_filter = "AND TRIM(series) LIKE ? ESCAPE '\\'"
+                series_params.append(like)
+            series_params.append(limit)
+            series = [
+                {"label": str(r["label"]), "video_count": int(r["video_count"])}
+                for r in conn.execute(
+                    f"""
+                    SELECT TRIM(series) AS label, COUNT(*) AS video_count
+                    FROM videos
+                    WHERE merged_into_video_id IS NULL
+                      AND series IS NOT NULL
+                      AND TRIM(series) NOT IN ('', '-')
+                      {series_filter}
+                    GROUP BY TRIM(series)
+                    ORDER BY video_count DESC, label ASC
+                    LIMIT ?
+                    """,
+                    series_params,
+                ).fetchall()
+            ]
+
+            # 4. 熱門番號前綴（Prefix）
+            prefix_params: list[Any] = []
+            prefix_where = ""
+            if like:
+                prefix_where = "WHERE prefix LIKE ? ESCAPE '\\'"
+                prefix_params.append(like.upper())
+            prefix_params.append(limit)
+            prefixes = [
+                {"label": str(r["label"]), "video_count": int(r["video_count"])}
+                for r in conn.execute(
+                    f"""
+                    SELECT prefix AS label, COUNT(*) AS video_count
+                    FROM (
+                        SELECT CASE
+                            WHEN UPPER(canonical_code) LIKE 'FC2-PPV-%' THEN 'FC2-PPV'
+                            WHEN instr(canonical_code, '-') > 1 THEN UPPER(substr(canonical_code, 1, instr(canonical_code, '-') - 1))
+                            ELSE UPPER(TRIM(canonical_code))
+                        END AS prefix
+                        FROM videos
+                        WHERE merged_into_video_id IS NULL
+                          AND canonical_code IS NOT NULL
+                          AND TRIM(canonical_code) != ''
+                    )
+                    {prefix_where}
+                    GROUP BY prefix
+                    ORDER BY video_count DESC, label ASC
+                    LIMIT ?
+                    """,
+                    prefix_params,
+                ).fetchall()
+            ]
+
+            return {
+                "query": q_clean,
+                "limit": limit,
+                "actors": actors,
+                "makers": makers,
+                "series": series,
+                "prefixes": prefixes,
+            }
+        finally:
+            conn.close()
+
     # ------------------------------------------------------------------
     # 二階段高速搜尋
     # ------------------------------------------------------------------
@@ -288,6 +428,8 @@ class EvaService:
         has_cover: bool = False,
         code_prefix: str = "",
         actor: str = "",
+        maker: str = "",
+        series: str = "",
         sort: str = "release_desc",
         page: int = 1,
         page_size: int = 24,
@@ -466,19 +608,45 @@ class EvaService:
             where_clauses.append(has_cover_expr)
         if code_prefix.strip():
             pfx = code_prefix.strip().upper()
-            where_clauses.append(
-                """v.video_id IN (
-                    SELECT video_id FROM videos
-                    WHERE merged_into_video_id IS NULL
-                      AND UPPER(COALESCE(canonical_code, '')) LIKE ? ESCAPE '\\'
-                    UNION
-                    SELECT mf.video_id FROM media_files mf
-                    JOIN storage_roots sr ON sr.root_id = mf.storage_root_id
-                    WHERE mf.status = 'present'
-                      AND UPPER(sr.root_code) IN (?, ?)
-                )"""
-            )
-            params.extend([f"{_escape_like(pfx)}%", pfx, f"JCD_{pfx}"])
+            if pfx == "FC2":
+                where_clauses.append(
+                    """v.video_id IN (
+                        SELECT video_id FROM videos
+                        WHERE merged_into_video_id IS NULL
+                          AND UPPER(COALESCE(canonical_code, '')) LIKE ? ESCAPE '\\'
+                        UNION
+                        SELECT mf.video_id FROM media_files mf
+                        JOIN storage_roots sr ON sr.root_id = mf.storage_root_id
+                        WHERE mf.status = 'present'
+                          AND UPPER(sr.root_code) IN (?, ?)
+                    )"""
+                )
+                params.extend([f"{_escape_like(pfx)}%", pfx, f"JCD_{pfx}"])
+            else:
+                where_clauses.append(
+                    """v.video_id IN (
+                        SELECT video_id FROM videos
+                        WHERE merged_into_video_id IS NULL
+                          AND (
+                              UPPER(COALESCE(canonical_code, '')) LIKE ? ESCAPE '\\'
+                              OR UPPER(COALESCE(canonical_code, '')) = ?
+                          )
+                        UNION
+                        SELECT mf.video_id FROM media_files mf
+                        JOIN storage_roots sr ON sr.root_id = mf.storage_root_id
+                        WHERE mf.status = 'present'
+                          AND UPPER(sr.root_code) IN (?, ?)
+                    )"""
+                )
+                params.extend([f"{_escape_like(pfx)}-%", pfx, pfx, f"JCD_{pfx}"])
+
+        if maker.strip():
+            where_clauses.append("TRIM(COALESCE(v.maker, '')) = ? COLLATE NOCASE")
+            params.append(maker.strip())
+
+        if series.strip():
+            where_clauses.append("TRIM(COALESCE(v.series, '')) = ? COLLATE NOCASE")
+            params.append(series.strip())
 
         if actor.strip():
             where_clauses.append(
@@ -995,7 +1163,7 @@ class EvaService:
                 if row["code_status"] == "coded" and new_status != "coded":
                     raise ValueError("已編號作品不可透過編輯直接降級為無番號")
                 if row["code_status"] != "coded" and new_status not in ("unidentified", "uncoded"):
-                    raise ValueError("非編號作品僅可切換為 unidentified 或 uncoded（轉正請使用 /promote）")
+                    raise ValueError("非編號作品僅可切換為 unidentified 或 uncoded")
                 if new_status != row["code_status"]:
                     updates["code_status"] = new_status
 
@@ -1041,447 +1209,6 @@ class EvaService:
             conn.close()
 
         return self.get_video_detail(video_id)
-
-    # ------------------------------------------------------------------
-    # 舊路徑反查
-    # ------------------------------------------------------------------
-    def lookup_locations(self, q: str, *, limit: int = 50) -> dict[str, Any]:
-        t0 = time.perf_counter()
-        query = (q or "").strip()
-        if not query:
-            raise ValueError("請輸入要反查的路徑或檔名片段")
-        limit = max(1, min(int(limit or 50), 100))
-
-        conn = self._connect(read_only=True)
-        try:
-            resolver = PathResolver.from_db(conn)
-            loc_ids: list[int] = []
-
-            if len(query) >= 3:
-                try:
-                    fts_rows = conn.execute(
-                        "SELECT location_id FROM locations_fts WHERE locations_fts MATCH ? LIMIT ?",
-                        (_escape_fts5_phrase(query), limit),
-                    ).fetchall()
-                    loc_ids = [int(r["location_id"]) for r in fts_rows]
-                except sqlite3.OperationalError:
-                    loc_ids = []
-
-            if not loc_ids:
-                like_q = f"%{_escape_like(query)}%"
-                like_posix = f"%{_escape_like(query.replace(chr(92), '/'))}%"
-                rows = conn.execute(
-                    """
-                    SELECT location_id FROM physical_locations
-                    WHERE relative_path LIKE ? ESCAPE '\\'
-                       OR COALESCE(raw_linux_path, '') LIKE ? ESCAPE '\\'
-                       OR COALESCE(raw_smb_path, '') LIKE ? ESCAPE '\\'
-                    ORDER BY CASE location_state WHEN 'active' THEN 0 ELSE 1 END, first_seen_at DESC
-                    LIMIT ?
-                    """,
-                    (like_posix, like_posix, like_q, limit),
-                ).fetchall()
-                loc_ids = [int(r["location_id"]) for r in rows]
-
-            if not loc_ids:
-                return {
-                    "query": query,
-                    "items": [],
-                    "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-                }
-
-            ph = ",".join("?" for _ in loc_ids)
-            loc_rows = conn.execute(
-                f"""
-                SELECT pl.*, sr.root_code, sr.display_name AS root_display_name,
-                       v.canonical_code, v.title, v.code_status, v.release_date, v.merged_into_video_id
-                FROM physical_locations pl
-                JOIN storage_roots sr ON sr.root_id = pl.storage_root_id
-                JOIN videos v ON v.video_id = pl.video_id
-                WHERE pl.location_id IN ({ph})
-                ORDER BY CASE pl.location_state WHEN 'active' THEN 0 WHEN 'moved_out' THEN 1 ELSE 2 END,
-                         pl.first_seen_at DESC
-                """,
-                loc_ids,
-            ).fetchall()
-
-            vids = list({int(r["video_id"]) for r in loc_rows})
-            vph = ",".join("?" for _ in vids)
-            cur_vids_map: dict[int, list[dict[str, Any]]] = {v: [] for v in vids}
-            for r in conn.execute(
-                f"""
-                SELECT m.file_id, m.video_id, m.storage_root_id, sr.root_code,
-                       m.relative_path, m.filename, m.size_bytes, m.is_4k, m.is_ch_sub, m.is_ltx
-                FROM media_files m
-                JOIN storage_roots sr ON sr.root_id = m.storage_root_id
-                WHERE m.video_id IN ({vph}) AND m.asset_type = 'video' AND m.status = 'present'
-                ORDER BY m.is_primary DESC, m.size_bytes DESC
-                """,
-                vids,
-            ).fetchall():
-                item = dict(r)
-                item["paths"] = resolver.render_paths(int(r["storage_root_id"]), str(r["relative_path"]))
-                cur_vids_map[int(r["video_id"])].append(item)
-
-            items: list[dict[str, Any]] = []
-            for r in loc_rows:
-                d = dict(r)
-                d["paths"] = resolver.render_paths(int(r["storage_root_id"]), str(r["relative_path"]))
-                d["current_nas_videos"] = cur_vids_map.get(int(r["video_id"]), [])
-                items.append(d)
-
-            return {
-                "query": query,
-                "items": items,
-                "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-            }
-        finally:
-            conn.close()
-
-    # ------------------------------------------------------------------
-    # 待識別轉正工作台（Triage / Promote / Collect Uncoded）
-    # ------------------------------------------------------------------
-    def list_triage(self, *, status: str = "unidentified", page: int = 1, page_size: int = 24) -> dict[str, Any]:
-        self._require_writable()
-        st = (status or "unidentified").strip().lower()
-        if st == "code_only":
-            return self.search_videos(code_only=True, sort="updated_desc", page=page, page_size=page_size)
-        if st in ("unidentified", "uncoded"):
-            return self.search_videos(code_status=st, sort="updated_desc", page=page, page_size=page_size)
-        raise ValueError(f"無效的 triage status：{st}")
-
-    def preview_promote(self, video_id: int, raw_code: str) -> dict[str, Any]:
-        self._require_writable()
-        from eva.core.eva_writer import EvaWriter
-
-        canon = normalize_code(raw_code)
-        if not canon:
-            raise ValueError("請輸入有效的標準番號")
-
-        conn = self._connect(read_only=True)
-        try:
-            src = conn.execute(
-                "SELECT * FROM videos WHERE video_id = ? AND merged_into_video_id IS NULL",
-                (video_id,),
-            ).fetchone()
-            if not src:
-                raise LookupError(f"找不到 video_id={video_id}")
-            if src["code_status"] == "coded":
-                raise ValueError("此作品已經是有番號狀態，不需轉正")
-
-            writer = EvaWriter(conn=conn, auto_fts=False)
-            target_id = writer.resolve_video_id_by_code(canon)
-            merge_target = None
-            if target_id is not None and target_id != video_id:
-                cards = self._hydrate_video_cards(conn, [target_id])
-                merge_target = cards[0] if cards else None
-
-            target_dir_rel = compute_coded_target_dir(canon)
-            jcd_row = conn.execute(
-                "SELECT root_id, root_code FROM storage_roots WHERE root_code = 'JCD_AVS'"
-            ).fetchone()
-            dst_root_id = int(jcd_row["root_id"]) if jcd_row else 1
-            dst_root_code = str(jcd_row["root_code"]) if jcd_row else "JCD_AVS"
-
-            existing_relpaths = {
-                str(r["relative_path"]).lower()
-                for r in conn.execute(
-                    "SELECT relative_path FROM media_files WHERE storage_root_id = ? AND status = 'present'",
-                    (dst_root_id,),
-                ).fetchall()
-            }
-
-            moves: list[dict[str, Any]] = []
-            files = conn.execute(
-                """
-                SELECT m.file_id, m.asset_type, m.storage_root_id, sr.root_code, m.relative_path, m.filename, m.size_bytes
-                FROM media_files m
-                JOIN storage_roots sr ON sr.root_id = m.storage_root_id
-                WHERE m.video_id = ? AND m.status = 'present'
-                ORDER BY m.file_id
-                """,
-                (video_id,),
-            ).fetchall()
-            for f in files:
-                # 封面維持於本機 EVA_COVERS；影片與字幕等歸檔至 JCD_AVS
-                is_cover = f["asset_type"] in ("cover", "fanart")
-                dest_code = "EVA_COVERS" if is_cover else dst_root_code
-                dst_rel = choose_non_duplicate_relpath(target_dir_rel, str(f["filename"]), existing_relpaths)
-                existing_relpaths.add(dst_rel.lower())
-                moves.append(
-                    {
-                        "file_id": int(f["file_id"]),
-                        "asset_type": f["asset_type"],
-                        "src_root_code": f["root_code"],
-                        "src_relative_path": f["relative_path"],
-                        "dst_root_code": dest_code,
-                        "dst_relative_path": dst_rel,
-                        "size_bytes": f["size_bytes"],
-                    }
-                )
-
-            return {
-                "source_video_id": video_id,
-                "canonical_code": canon,
-                "will_merge": merge_target is not None,
-                "merge_target": merge_target,
-                "target_dir_rel": target_dir_rel,
-                "dst_root_code": dst_root_code,
-                "moves": moves,
-            }
-        finally:
-            conn.close()
-
-    def execute_promote(
-        self,
-        video_id: int,
-        raw_code: str,
-        *,
-        perform_disk_move: bool = False,
-        note: str | None = None,
-    ) -> dict[str, Any]:
-        self._require_writable()
-        from eva.core.eva_writer import EvaWriter, now_utc8_str
-        from eva.core.file_ops import compute_quick_hash, safe_move_file
-
-        plan = self.preview_promote(video_id, raw_code)
-        canon = plan["canonical_code"]
-        batch_id = f"promote_{now_file_ts()}_{video_id}"
-        now = now_utc8_str()
-
-        conn = self._connect(read_only=False)
-        try:
-            writer = EvaWriter(conn=conn, auto_fts=False)
-            resolver = PathResolver.from_db(conn)
-            target_id = writer.resolve_video_id_by_code(canon)
-            merged = False
-
-            if target_id is None or target_id == video_id:
-                conn.execute(
-                    """
-                    UPDATE videos
-                    SET code_status = 'coded', canonical_code = ?, updated_at = ?
-                    WHERE video_id = ?
-                    """,
-                    (canon, now, video_id),
-                )
-                writer.add_code_alias(video_id, canon, alias_type="canonical", source="web_promote")
-                if raw_code.strip().upper() != canon:
-                    writer.add_code_alias(video_id, raw_code.strip(), alias_type="manual", source="web_promote")
-                final_video_id = video_id
-            else:
-                merged = True
-                final_video_id = target_id
-                self._merge_videos_tx(conn, writer, video_id, target_id, reason=note or f"轉正合併至 {canon}", ts=now)
-
-            executed_moves: list[dict[str, Any]] = []
-            for mv in plan["moves"]:
-                file_id = int(mv["file_id"])
-                dst_root = resolver.get_root(mv["dst_root_code"])
-                src_root = resolver.get_root(mv["src_root_code"])
-                src_path = Path(src_root.nas_linux_path) / mv["src_relative_path"]
-                dst_path = Path(dst_root.nas_linux_path) / mv["dst_relative_path"]
-
-                move_mode = "db_only"
-                sha256_val = None
-                qhash_val = None
-                if perform_disk_move and src_path.is_file():
-                    move_mode, sha256_val = safe_move_file(src_path, dst_path)
-                    qhash_val = compute_quick_hash(dst_path)
-
-                if perform_disk_move:
-                    writer.record_file_move(
-                        file_id=file_id,
-                        new_root_id=dst_root.root_id,
-                        new_rel_path=mv["dst_relative_path"],
-                        action="identify_promote",
-                        sha256=sha256_val,
-                        quick_hash=qhash_val,
-                        batch_id=batch_id,
-                        evidence_source="web_promote",
-                        note=note or f"轉正至 {canon}",
-                        ts=now,
-                    )
-                executed_moves.append({**mv, "mode": move_mode})
-
-            sync_video_fts(conn, final_video_id)
-            if merged:
-                sync_video_fts(conn, video_id)
-            conn.commit()
-            return {
-                "target_video_id": final_video_id,
-                "canonical_code": canon,
-                "merged": merged,
-                "batch_id": batch_id,
-                "perform_disk_move": perform_disk_move,
-                "moves": executed_moves,
-            }
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            conn.close()
-
-    def _merge_videos_tx(
-        self,
-        conn: sqlite3.Connection,
-        writer: Any,
-        from_vid: int,
-        to_vid: int,
-        *,
-        reason: str,
-        ts: str,
-    ) -> None:
-        """在既有交易中安全合併兩個作品並遵守 physical_locations 與 magnets 唯一索引不變量。"""
-        conn.execute("UPDATE media_files SET video_id = ? WHERE video_id = ?", (to_vid, from_vid))
-
-        # 逐筆遷移 physical_locations（若目標已有相同 (location_type, root, rel) 則重定向參照後去重）
-        src_locs = conn.execute(
-            "SELECT * FROM physical_locations WHERE video_id = ?", (from_vid,)
-        ).fetchall()
-        for loc in src_locs:
-            old_lid = int(loc["location_id"])
-            dup = conn.execute(
-                """
-                SELECT location_id FROM physical_locations
-                WHERE video_id = ? AND location_type = ? AND storage_root_id = ? AND relative_path = ?
-                """,
-                (to_vid, loc["location_type"], loc["storage_root_id"], loc["relative_path"]),
-            ).fetchone()
-            if dup:
-                dup_lid = int(dup["location_id"])
-                conn.execute("UPDATE media_files SET current_location_id = ? WHERE current_location_id = ?", (dup_lid, old_lid))
-                conn.execute("UPDATE location_transitions SET from_location_id = ? WHERE from_location_id = ?", (dup_lid, old_lid))
-                conn.execute("UPDATE location_transitions SET to_location_id = ? WHERE to_location_id = ?", (dup_lid, old_lid))
-                conn.execute("DELETE FROM physical_locations WHERE location_id = ?", (old_lid,))
-                conn.execute("DELETE FROM locations_fts WHERE location_id = ?", (old_lid,))
-                sync_location_fts(conn, dup_lid)
-            else:
-                conn.execute("UPDATE physical_locations SET video_id = ? WHERE location_id = ?", (to_vid, old_lid))
-                sync_location_fts(conn, old_lid)
-
-        conn.execute("UPDATE location_transitions SET video_id = ? WHERE video_id = ?", (to_vid, from_vid))
-        conn.execute("INSERT OR IGNORE INTO video_actors (video_id, actor_id) SELECT ?, actor_id FROM video_actors WHERE video_id = ?", (to_vid, from_vid))
-        conn.execute("DELETE FROM video_actors WHERE video_id = ?", (from_vid,))
-        conn.execute(
-            "INSERT OR IGNORE INTO video_code_aliases (video_id, alias_code, normalized_alias, alias_type, source) SELECT ?, alias_code, normalized_alias, alias_type, source FROM video_code_aliases WHERE video_id = ?",
-            (to_vid, from_vid),
-        )
-        conn.execute("DELETE FROM video_code_aliases WHERE video_id = ?", (from_vid,))
-        conn.execute(
-            "INSERT OR IGNORE INTO video_sources (video_id, source, source_key, source_url, rating, votes, title, release_date, cover_url, query_note, raw_json, first_seen_at, last_seen_at) SELECT ?, source, source_key, source_url, rating, votes, title, release_date, cover_url, query_note, raw_json, first_seen_at, last_seen_at FROM video_sources WHERE video_id = ?",
-            (to_vid, from_vid),
-        )
-        conn.execute("DELETE FROM video_sources WHERE video_id = ?", (from_vid,))
-
-        # 保護 uq_magnets_one_best_per_video
-        conn.execute("UPDATE magnets SET is_best_choice = 0 WHERE video_id = ?", (from_vid,))
-        conn.execute("UPDATE magnets SET video_id = ? WHERE video_id = ?", (to_vid, from_vid))
-        writer.recompute_best_magnet(to_vid)
-
-        conn.execute(
-            "UPDATE videos SET merged_into_video_id = ?, updated_at = ? WHERE video_id = ?",
-            (to_vid, ts, from_vid),
-        )
-        conn.execute(
-            "INSERT INTO video_merge_log (from_video_id, to_video_id, reason, merged_at) VALUES (?, ?, ?, ?)",
-            (from_vid, to_vid, reason, ts),
-        )
-
-    def collect_uncoded(self, *, dry_run: bool = True, perform_disk_move: bool = False) -> dict[str, Any]:
-        self._require_writable()
-        from eva.core.eva_writer import EvaWriter
-        from eva.core.file_ops import compute_quick_hash, safe_move_file
-
-        conn = self._connect(read_only=dry_run)
-        try:
-            resolver = PathResolver.from_db(conn)
-            jcd = resolver.by_code.get("JCD_AVS")
-            if not jcd:
-                return {"dry_run": dry_run, "planned_count": 0, "moves": [], "executed": [], "batch_id": None}
-
-            existing_relpaths = {
-                str(r["relative_path"]).lower()
-                for r in conn.execute(
-                    "SELECT relative_path FROM media_files WHERE storage_root_id = ? AND status = 'present'",
-                    (jcd.root_id,),
-                ).fetchall()
-            }
-            rows = conn.execute(
-                """
-                SELECT m.file_id, m.video_id, m.storage_root_id, sr.root_code, m.relative_path, m.filename, m.size_bytes
-                FROM media_files m
-                JOIN videos v ON v.video_id = m.video_id
-                JOIN storage_roots sr ON sr.root_id = m.storage_root_id
-                WHERE v.merged_into_video_id IS NULL
-                  AND v.code_status IN ('unidentified', 'uncoded')
-                  AND m.asset_type = 'video'
-                  AND m.status = 'present'
-                  AND NOT (sr.root_code = 'JCD_AVS' AND (m.relative_path LIKE '!%' OR m.relative_path = '!'))
-                ORDER BY m.file_id
-                """
-            ).fetchall()
-
-            moves = []
-            for r in rows:
-                dst_rel = choose_non_duplicate_relpath("!", str(r["filename"]), existing_relpaths)
-                existing_relpaths.add(dst_rel.lower())
-                moves.append(
-                    {
-                        "file_id": int(r["file_id"]),
-                        "video_id": int(r["video_id"]),
-                        "src_root_code": r["root_code"],
-                        "src_relative_path": r["relative_path"],
-                        "dst_root_code": "JCD_AVS",
-                        "dst_relative_path": dst_rel,
-                        "size_bytes": r["size_bytes"],
-                    }
-                )
-
-            if dry_run or not moves:
-                return {
-                    "dry_run": dry_run,
-                    "planned_count": len(moves),
-                    "moves": moves,
-                    "executed": [],
-                    "batch_id": None,
-                }
-
-            batch_id = f"collect_{now_file_ts()}"
-            writer = EvaWriter(conn=conn, auto_fts=True)
-            executed = []
-            for mv in moves:
-                src_root = resolver.get_root(mv["src_root_code"])
-                src_path = Path(src_root.nas_linux_path) / mv["src_relative_path"]
-                dst_path = Path(jcd.nas_linux_path) / mv["dst_relative_path"]
-                mode = "db_only"
-                sha = None
-                qh = None
-                if perform_disk_move and src_path.is_file():
-                    mode, sha = safe_move_file(src_path, dst_path)
-                    qh = compute_quick_hash(dst_path)
-                if perform_disk_move:
-                    writer.record_file_move(
-                        file_id=int(mv["file_id"]),
-                        new_root_id=jcd.root_id,
-                        new_rel_path=mv["dst_relative_path"],
-                        action="uncoded_collect",
-                        sha256=sha,
-                        quick_hash=qh,
-                        batch_id=batch_id,
-                        evidence_source="web_collect",
-                    )
-                executed.append({**mv, "mode": mode})
-            conn.commit()
-            return {
-                "dry_run": False,
-                "planned_count": len(moves),
-                "moves": moves,
-                "executed": executed,
-                "batch_id": batch_id,
-            }
-        finally:
-            conn.close()
 
     # ------------------------------------------------------------------
     # 封面與縮圖安全代理（冷熱分離優先本機 EVA_COVERS）
@@ -1575,88 +1302,6 @@ class EvaService:
 
         mime, _ = mimetypes.guess_type(str(img_path))
         return img_path.read_bytes(), mime or "image/jpeg", etag
-
-    # ------------------------------------------------------------------
-    # 背景 NAS 增量掃描與線上熱備份
-    # ------------------------------------------------------------------
-    def get_scanner_status(self) -> dict[str, Any]:
-        conn = self._connect(read_only=True)
-        try:
-            recent_scan_runs = [
-                dict(r)
-                for r in conn.execute(
-                    """
-                    SELECT run_id, runner_type, target, started_at, finished_at, status,
-                           items_scanned, items_added, items_updated, items_moved, error_count, summary_json
-                    FROM ingestion_runs
-                    WHERE runner_type LIKE '%scan%'
-                    ORDER BY run_id DESC
-                    LIMIT 10
-                    """
-                ).fetchall()
-            ]
-        finally:
-            conn.close()
-
-        with self._scan_lock:
-            return {
-                "running": self._scan_running,
-                "started_at": self._scan_started_at,
-                "last_result": self._scan_last_result,
-                "last_error": self._scan_last_error,
-                "recent_scan_runs": recent_scan_runs,
-            }
-
-    def trigger_nas_scan(
-        self,
-        *,
-        dry_run: bool = True,
-        backfill_hash: bool = False,
-        sync: bool = False,
-    ) -> dict[str, Any]:
-        self._require_writable()
-        from eva.core.eva_writer import now_utc8_str
-        from eva.services.scanner import run_scan
-
-        with self._scan_lock:
-            if self._scan_running:
-                raise ValueError("目前已有 NAS 增量掃描任務正在執行中，請稍候完成")
-            self._scan_running = True
-            self._scan_started_at = now_utc8_str()
-            self._scan_last_error = None
-            started_at = self._scan_started_at
-
-        def _worker() -> dict[str, Any]:
-            logger = EvaLogger(program="eva-web-scan", min_level="info")
-            self.settings.register_secrets(logger)
-            try:
-                rep = run_scan(
-                    self.settings,
-                    logger,
-                    dry_run=dry_run,
-                    backfill_hash=backfill_hash,
-                )
-                res = asdict(rep)
-                with self._scan_lock:
-                    self._scan_last_result = res
-                    self._scan_last_error = None
-                return res
-            except Exception as exc:
-                with self._scan_lock:
-                    self._scan_last_error = f"{type(exc).__name__}: {exc}"
-                raise
-            finally:
-                logger.close()
-                with self._scan_lock:
-                    self._scan_running = False
-
-        if sync:
-            result = _worker()
-            return {"status": "completed", "started_at": started_at, "result": result}
-
-        t = threading.Thread(target=_worker, name="eva-nas-scan", daemon=True)
-        t.start()
-        return {"status": "started", "started_at": started_at}
 
     def submit_magnet_download(
         self,
@@ -1819,6 +1464,21 @@ class EvaService:
             self.settings,
             code=code,
             source_factory=source_factory,
+        )
+
+    def fill_video_cover_from_url(
+        self,
+        video_id: int,
+        *,
+        cover_url: str,
+        cover_downloader: Any = None,
+    ) -> dict[str, Any]:
+        self._require_writable()
+        return fill_video_cover_from_url(
+            self.settings,
+            video_id=int(video_id),
+            cover_url=cover_url,
+            cover_downloader=cover_downloader,
         )
 
     def create_backup(self) -> dict[str, Any]:

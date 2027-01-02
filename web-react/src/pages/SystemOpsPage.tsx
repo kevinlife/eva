@@ -2,90 +2,72 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
+  Clock,
   Database,
   Download,
+  Flame,
   FolderInput,
-  FolderSearch,
   Globe,
-  HardDrive,
   RefreshCw,
-  Sparkles,
-  Users,
   Wrench,
   XCircle,
 } from 'lucide-react';
-import { fetchTopActors, fetchTransferJobs, triggerDbBackup } from '../api/client';
+import { fetchTransferJobs, triggerDbBackup } from '../api/client';
+import HotQueryPanel from '../components/HotQueryPanel';
 import OnlineSearchPanel from '../components/OnlineSearchPanel';
 import TransferJobsPanel from '../components/TransferJobsPanel';
 import { formatBytes, formatNumber } from '../data/mockData';
-import type { OverviewStatsResponse, PathMode, TopActorItem } from '../types/eva';
-import LocationLookupPage from './LocationLookupPage';
-import TriagePage from './TriagePage';
+import type { OverviewStatsResponse, PathMode } from '../types/eva';
 
-type OpsTab = 'overview' | 'lookup' | 'triage' | 'jobs' | 'online';
+type OpsTab = 'overview' | 'hot' | 'jobs' | 'online';
 
 export interface SystemOpsPageProps {
   readonly overview: OverviewStatsResponse | null;
   readonly pathMode: PathMode;
-  readonly scanRunning?: boolean;
-  readonly triageVersion?: number;
   readonly readonlyMode?: boolean;
   readonly onRefreshOverview: () => void;
-  readonly onOpenScanModal: () => void;
   readonly onOpenVideo: (videoId: number) => void;
-  readonly onOpenPromote: (videoId: number) => void;
   readonly onCopyText: (text: string, label: string) => void;
   readonly onNotify: (text: string, tone?: 'info' | 'success' | 'error') => void;
 }
 
 export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
   overview,
-  pathMode,
-  scanRunning = false,
-  triageVersion = 0,
   readonlyMode = false,
   onRefreshOverview,
-  onOpenScanModal,
   onOpenVideo,
-  onOpenPromote,
-  onCopyText,
   onNotify,
 }) => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [backingUp, setBackingUp] = useState(false);
-  const [topActors, setTopActors] = useState<readonly TopActorItem[]>([]);
   const [activeJobCount, setActiveJobCount] = useState(0);
 
   const rawTab = (searchParams.get('tab') || 'overview').toLowerCase();
   const activeTab: OpsTab =
-    rawTab === 'lookup'
-      ? 'lookup'
-      : rawTab === 'triage' && !readonlyMode
-        ? 'triage'
-        : rawTab === 'jobs' && !readonlyMode
-          ? 'jobs'
-          : rawTab === 'online' && !readonlyMode
-            ? 'online'
-            : 'overview';
+    rawTab === 'hot' && !readonlyMode
+      ? 'hot'
+      : rawTab === 'jobs' && !readonlyMode
+        ? 'jobs'
+        : rawTab === 'online' && !readonlyMode
+          ? 'online'
+          : 'overview';
 
   const handleSelectTab = (tab: OpsTab) => {
     const next = new URLSearchParams(searchParams);
     if (tab === 'overview') {
       next.delete('tab');
-      next.delete('q');
     } else {
       next.set('tab', tab);
-      if (tab !== 'lookup') next.delete('q');
     }
     setSearchParams(next, { replace: true });
   };
 
   useEffect(() => {
-    fetchTopActors('', 24)
-      .then((res) => setTopActors(res.items))
-      .catch(() => {});
-  }, []);
+    if (activeTab === 'overview') {
+      onRefreshOverview();
+    }
+  }, [activeTab, onRefreshOverview]);
 
   useEffect(() => {
     if (readonlyMode) return;
@@ -99,12 +81,12 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
     try {
       const res = await triggerDbBackup();
       onNotify(
-        `SQLite 熱備份完成：${res.filename}（${formatBytes(res.size_bytes)}）`,
+        `線上備份完成：${res.filename}（${formatBytes(res.size_bytes)}）`,
         'success'
       );
       onRefreshOverview();
     } catch (err: unknown) {
-      onNotify(err instanceof Error ? err.message : '熱備份失敗', 'error');
+      onNotify(err instanceof Error ? err.message : '線上備份失敗', 'error');
     } finally {
       setBackingUp(false);
     }
@@ -116,17 +98,12 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
       label: readonlyMode ? '典藏統計' : '系統總覽',
       icon: <Wrench className="h-3.5 w-3.5" />,
     },
-    {
-      id: 'lookup',
-      label: '舊路徑反查',
-      icon: <FolderSearch className="h-3.5 w-3.5" />,
-    },
     ...(!readonlyMode
       ? [
           {
-            id: 'triage' as OpsTab,
-            label: '待識別轉正',
-            icon: <Sparkles className="h-3.5 w-3.5" />,
+            id: 'hot' as OpsTab,
+            label: '熱門查詢',
+            icon: <Flame className="h-3.5 w-3.5" />,
           },
           {
             id: 'jobs' as OpsTab,
@@ -144,54 +121,47 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* 系統維運分頁切換列（整合系統總覽、舊路徑反查、待識別轉正） */}
-      <div className="flex flex-wrap items-center gap-2 rounded-theme-card border border-hairline bg-surface p-2 shadow-theme-card dark:border-hairline dark:bg-surface">
-        {tabs.map((tab) => {
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => handleSelectTab(tab.id)}
-              className={`tactile-press inline-flex items-center gap-1.5 rounded-theme-pill px-4 py-1.5 text-xs font-semibold transition-all ${
-                active
-                  ? 'bg-accent text-white shadow-theme-btn dark:bg-accent dark:text-canvas'
-                  : 'border border-transparent text-ink-muted hover:bg-subtle hover:text-ink dark:text-ink-muted dark:hover:bg-subtle dark:hover:text-ink'
-              }`}
-            >
-              {tab.icon}
-              <span>{tab.label}</span>
-              {tab.id === 'jobs' && activeJobCount > 0 && (
-                <span
-                  className={`inline-flex items-center gap-1 rounded-theme-pill px-1.5 py-0.5 font-mono text-[10px] font-bold ${
-                    active
-                      ? 'bg-surface/25 text-white dark:bg-canvas/25 dark:text-canvas'
-                      : 'bg-accent-soft text-accent dark:bg-accent-soft dark:text-accent'
-                  }`}
-                >
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-theme-pill bg-current" />
-                  {activeJobCount}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {activeTab === 'lookup' && (
-        <LocationLookupPage
-          pathMode={pathMode}
-          onOpenVideo={onOpenVideo}
-          onCopyText={onCopyText}
-        />
+      {/* 系統維運分頁切換列（非唯讀模式下顯示系統總覽、搬移任務、線上查詢；唯讀模式僅單頁故隱藏） */}
+      {tabs.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-theme-card border border-hairline bg-surface p-2 shadow-theme-card dark:border-hairline dark:bg-surface">
+          {tabs.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => handleSelectTab(tab.id)}
+                className={`tactile-press inline-flex items-center gap-1.5 rounded-theme-pill px-4 py-1.5 text-xs font-semibold transition-all ${
+                  active
+                    ? 'bg-accent text-white shadow-theme-btn dark:bg-accent dark:text-canvas'
+                    : 'border border-transparent text-ink-muted hover:bg-subtle hover:text-ink dark:text-ink-muted dark:hover:bg-subtle dark:hover:text-ink'
+                }`}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+                {tab.id === 'jobs' && activeJobCount > 0 && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-theme-pill px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                      active
+                        ? 'bg-surface/25 text-white dark:bg-canvas/25 dark:text-canvas'
+                        : 'bg-accent-soft text-accent dark:bg-accent-soft dark:text-accent'
+                    }`}
+                  >
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-theme-pill bg-current" />
+                    {activeJobCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       )}
 
-      {activeTab === 'triage' && !readonlyMode && (
-        <TriagePage
-          refreshVersion={triageVersion}
-          onOpenVideo={onOpenVideo}
-          onOpenPromote={onOpenPromote}
-          onNotify={onNotify}
+      {activeTab === 'hot' && !readonlyMode && (
+        <HotQueryPanel
+          onSelectFacet={(type, value) =>
+            navigate(`/?${type}=${encodeURIComponent(value)}`)
+          }
         />
       )}
 
@@ -219,7 +189,7 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
                 <h1 className="inline-flex items-center gap-2 font-display text-lg font-bold text-ink dark:text-ink sm:text-xl">
                   <Database className="h-5 w-5 text-accent dark:text-accent" />
                   <span>
-                    {readonlyMode ? '典藏統計與儲存池狀態（唯讀模式）' : '系統維運、儲存池狀態與熱備份'}
+                    {readonlyMode ? '典藏統計與儲存池狀態（唯讀模式）' : '系統維運、儲存池狀態與備份'}
                   </span>
                 </h1>
                 <p className="mt-1 font-mono text-xs text-ink-muted dark:text-ink-muted">
@@ -228,19 +198,20 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
               </div>
 
               {!readonlyMode && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onOpenScanModal}
-                    className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill bg-accent px-4 py-2 text-xs font-semibold text-white shadow-theme-btn dark:bg-accent dark:text-canvas"
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span
+                    title={
+                      overview?.last_backup
+                        ? `${overview.last_backup.filename} · ${formatBytes(overview.last_backup.size_bytes)}`
+                        : '尚未建立備份檔案'
+                    }
+                    className="inline-flex items-center gap-1.5 font-mono text-[11px] text-ink-muted dark:text-ink-muted"
                   >
-                    {scanRunning ? (
-                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <HardDrive className="h-3.5 w-3.5" />
-                    )}
-                    <span>{scanRunning ? '掃描執行中…' : 'NAS 掃描'}</span>
-                  </button>
+                    <Clock className="h-3.5 w-3.5" />
+                    <span>
+                      上次備份：{overview?.last_backup ? overview.last_backup.created_at : '尚未備份'}
+                    </span>
+                  </span>
                   <button
                     type="button"
                     disabled={backingUp}
@@ -252,7 +223,7 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
                     ) : (
                       <Download className="h-3.5 w-3.5 text-stock dark:text-stock" />
                     )}
-                    <span>{backingUp ? '備份中…' : '線上熱備份 mv.db'}</span>
+                    <span>{backingUp ? '備份中…' : '線上備份'}</span>
                   </button>
                 </div>
               )}
@@ -271,7 +242,7 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
                   ['現役位置節點', formatNumber(overview.counts.active_locations)],
                   ['歷史遷出位置', formatNumber(overview.counts.historical_locations)],
                   ['路徑遷移事件', formatNumber(overview.counts.total_transitions)],
-                  ['待識別 / 無番號', `${overview.counts.unidentified_videos} / ${overview.counts.uncoded_videos}`],
+                  ['磁力連結總數', formatNumber(overview.counts.total_magnets)],
                 ].map(([label, val]) => (
                   <div
                     key={label}
@@ -336,31 +307,6 @@ export const SystemOpsPage: React.FC<SystemOpsPageProps> = ({
                       <span>影片檔：{formatNumber(root.present_videos)}</span>
                     </div>
                   </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* 熱門典藏演員快速探索 */}
-          {topActors.length > 0 && (
-            <section className="rounded-theme-card border border-hairline bg-surface p-5 shadow-theme-card dark:border-hairline dark:bg-surface">
-              <h2 className="inline-flex items-center gap-2 font-display text-base font-bold text-ink dark:text-ink">
-                <Users className="h-4 w-4 text-accent dark:text-accent" />
-                <span>熱門典藏演員（點擊立即檢索）</span>
-              </h2>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {topActors.map((a) => (
-                  <button
-                    key={a.actor_id}
-                    type="button"
-                    onClick={() => navigate(`/?actor=${encodeURIComponent(a.canonical_name)}`)}
-                    className="tactile-press inline-flex items-center gap-1.5 rounded-theme-pill border border-hairline bg-subtle px-3 py-1.5 text-xs font-medium text-ink shadow-theme-btn hover:border-accent hover:text-accent dark:border-hairline dark:bg-subtle dark:text-ink dark:hover:text-accent"
-                  >
-                    <span>{a.canonical_name}</span>
-                    <span className="font-mono text-[10px] text-ink-muted dark:text-ink-muted">
-                      {a.video_count}
-                    </span>
-                  </button>
                 ))}
               </div>
             </section>

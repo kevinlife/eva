@@ -17,6 +17,8 @@ export const DEFAULT_SEARCH_QUERY: SearchQueryParams = {
   has_cover: false,
   code_prefix: '',
   actor: '',
+  maker: '',
+  series: '',
   sort: 'release_desc',
   page: 1,
   page_size: 24,
@@ -74,6 +76,8 @@ export function useVideoSearch(initialActor = '') {
     query.has_cover,
     query.code_prefix,
     query.actor,
+    query.maker,
+    query.series,
     query.sort,
     query.page,
     query.page_size,
@@ -87,6 +91,28 @@ export function useVideoSearch(initialActor = '') {
         [key]: value,
         page: key === 'page' ? (value as number) : 1,
       }));
+    },
+    []
+  );
+
+  const applyFacetFilter = useCallback(
+    (facet: {
+      readonly actor?: string;
+      readonly maker?: string;
+      readonly series?: string;
+      readonly code_prefix?: string;
+    }) => {
+      setQuery((prev) => ({
+        ...prev,
+        q: '',
+        stock: 'all',
+        actor: facet.actor ?? '',
+        maker: facet.maker ?? '',
+        series: facet.series ?? '',
+        code_prefix: facet.code_prefix ?? '',
+        page: 1,
+      }));
+      setDebouncedQ('');
     },
     []
   );
@@ -106,6 +132,7 @@ export function useVideoSearch(initialActor = '') {
     loading,
     error,
     updateFilter,
+    applyFacetFilter,
     resetFilters,
     refresh,
   };

@@ -307,43 +307,39 @@ class TestWebAPI(unittest.TestCase):
         cover_after = [f for f in det_after["media_files"] if f["asset_type"] in ("cover", "fanart")][0]
         self.assertEqual(cover_after.get("cover_ver"), cover_ver_after)
 
-    def test_location_lookup_triage_promote_and_backup(self) -> None:
-        st, lk = self._req_json("GET", "/api/locations/lookup?q=Arzon/_D/SNOS-535")
-        self.assertEqual(st, 200)
-        self.assertEqual(len(lk["items"]), 1)
-        self.assertEqual(lk["items"][0]["canonical_code"], "SNOS-535")
-        self.assertEqual(len(lk["items"][0]["current_nas_videos"]), 1)
+    def test_ops_backup_and_removed_endpoints_404(self) -> None:
+        # 驗證已移除的舊路徑反查 / 待識別轉正 / NAS 掃描 Web API 端點均回傳 404
+        for method, path, body in [
+            ("GET", "/api/locations/lookup?q=Arzon/_D/SNOS-535", None),
+            ("GET", "/api/triage?status=unidentified", None),
+            ("GET", f"/api/triage/{self.vid_unid}/promote-preview?code=snos-535", None),
+            ("POST", f"/api/triage/{self.vid_unid}/promote", {"code": "SNOS-535"}),
+            ("POST", "/api/triage/collect-uncoded", {"dry_run": True}),
+            ("GET", "/api/scanner/status", None),
+            ("POST", "/api/scanner/run", {"dry_run": True}),
+        ]:
+            st, _ = self._req_json(method, path, body)
+            self.assertEqual(st, 404, f"預期 {method} {path} 回傳 404，實際 {st}")
 
-        # 待識別清單與轉正合併至既有 SNOS-535
-        st, tri = self._req_json("GET", "/api/triage?status=unidentified")
+        # 備份前 overview.last_backup 應為 None
+        st, ov_before = self._req_json("GET", "/api/stats/overview")
         self.assertEqual(st, 200)
-        self.assertEqual(tri["total"], 1)
+        self.assertIsNone(ov_before["last_backup"])
 
-        st, prev = self._req_json("GET", f"/api/triage/{self.vid_unid}/promote-preview?code=snos-535")
-        self.assertEqual(st, 200)
-        self.assertTrue(prev["will_merge"])
-        self.assertEqual(prev["canonical_code"], "SNOS-535")
-
-        st, prom = self._req_json(
-            "POST",
-            f"/api/triage/{self.vid_unid}/promote",
-            {"code": "SNOS-535", "perform_disk_move": False, "note": "單元測試合併"},
-        )
-        self.assertEqual(st, 200)
-        self.assertTrue(prom["merged"])
-        self.assertEqual(prom["target_video_id"], self.vid1)
-
-        # 舊 ID 自動跟隨合併後的新 ID
-        st, follow = self._req_json("GET", f"/api/videos/{self.vid_unid}")
-        self.assertEqual(st, 200)
-        self.assertEqual(follow["video"]["video_id"], self.vid1)
-        self.assertEqual(follow["merged_from_video_id"], self.vid_unid)
-
-        # SQLite WAL 線上熱備份
+        # SQLite WAL 線上備份
         st, bk = self._req_json("POST", "/api/ops/backup", {})
         self.assertEqual(st, 200)
         self.assertTrue(Path(bk["backup_path"]).is_file())
         self.assertGreater(bk["size_bytes"], 0)
+
+        # 備份後 overview.last_backup 應回傳最新檔名、大小與時間（不暴露主機絕對路徑）
+        st, ov_after = self._req_json("GET", "/api/stats/overview")
+        self.assertEqual(st, 200)
+        self.assertIsNotNone(ov_after["last_backup"])
+        self.assertEqual(ov_after["last_backup"]["filename"], bk["filename"])
+        self.assertEqual(ov_after["last_backup"]["size_bytes"], bk["size_bytes"])
+        self.assertIn("created_at", ov_after["last_backup"])
+        self.assertNotIn("backup_path", ov_after["last_backup"])
 
     def test_mirrored_thumb_path_and_cli_dry_run(self) -> None:
         from eva.services.thumbs import build_thumb_cache_path, run_build_thumbs
@@ -421,12 +417,13 @@ class TestWebAPI(unittest.TestCase):
                 h = json.loads(resp.read().decode("utf-8"))
                 self.assertTrue(h["readonly"])
 
-            # 唯讀模式下寫入 / 轉正 / 掃描 / 備份一律 403
+            # 唯讀模式下寫入 / 備份 / 熱門查詢 / 搬移任務 / 線上查詢一律 403
             for method, path, body in [
-                ("GET", "/api/triage?status=unidentified", None),
+                ("GET", "/api/ops/hot-facets", None),
+                ("GET", "/api/jobs", None),
                 ("PATCH", f"/api/videos/{self.vid1}", {"title": "forbidden"}),
                 ("POST", "/api/ops/backup", {}),
-                ("POST", "/api/scanner/run", {"dry_run": True}),
+                ("POST", "/api/pilot/search", {"mode": "code", "query": "SNOS-535"}),
             ]:
                 data = json.dumps(body).encode("utf-8") if body is not None else None
                 headers = {"Content-Type": "application/json"} if data is not None else {}
@@ -434,6 +431,11 @@ class TestWebAPI(unittest.TestCase):
                 with self.assertRaises(HTTPError) as ctx:
                     urlopen(req, timeout=5)
                 self.assertEqual(ctx.exception.code, 403)
+
+            # 唯讀模式下 overview.last_backup 強制為 None
+            with urlopen(f"{ro_url}/api/stats/overview", timeout=5) as resp:
+                ro_ov = json.loads(resp.read().decode("utf-8"))
+                self.assertIsNone(ro_ov["last_backup"])
 
             # 查詢功能仍正常運作
             with urlopen(f"{ro_url}/api/search?q=SNOS-535", timeout=5) as resp:
@@ -702,6 +704,59 @@ class TestWebAPI(unittest.TestCase):
         # 更新時間升／降冪
         self.assertEqual(codes_for("updated_desc"), ["SNOS-535", None, "AAA-001"])
         self.assertEqual(codes_for("updated_asc"), ["AAA-001", None, "SNOS-535"])
+
+    def test_hot_facets_and_maker_series_prefix_search(self) -> None:
+        conn = connect_db(self.db_path)
+        with EvaWriter(conn=conn, auto_fts=True) as w:
+            v_sw, _ = w.find_or_create_coded_video(
+                "SW-001",
+                title="SW 測試片",
+                maker="測試片商A",
+                series="測試系列X",
+            )
+            v_swag, _ = w.find_or_create_coded_video(
+                "SWAG-001",
+                title="SWAG 測試片",
+                maker="測試片商A",
+                series="測試系列Y",
+            )
+            w.upsert_actors(v_sw, ["演員甲"])
+        conn.commit()
+        conn.close()
+
+        # 四大熱門維度排行與關鍵字過濾
+        st, facets = self._req_json("GET", "/api/ops/hot-facets?limit=60")
+        self.assertEqual(st, 200)
+        self.assertEqual(facets["limit"], 60)
+        self.assertIn("actors", facets)
+        self.assertIn("makers", facets)
+        self.assertIn("series", facets)
+        self.assertIn("prefixes", facets)
+        maker_map = {m["label"]: m["video_count"] for m in facets["makers"]}
+        self.assertEqual(maker_map["測試片商A"], 2)
+        series_map = {s["label"]: s["video_count"] for s in facets["series"]}
+        self.assertEqual(series_map["測試系列X"], 1)
+        prefix_map = {p["label"]: p["video_count"] for p in facets["prefixes"]}
+        self.assertEqual(prefix_map["SW"], 1)
+        self.assertEqual(prefix_map["SWAG"], 1)
+
+        st, filtered = self._req_json("GET", "/api/ops/hot-facets?q=SWAG&limit=30")
+        self.assertEqual(st, 200)
+        self.assertEqual([p["label"] for p in filtered["prefixes"]], ["SWAG"])
+
+        # maker / series / code_prefix 精準搜尋（SW 不會誤中 SWAG-001）
+        from urllib.parse import quote
+        st, by_maker = self._req_json("GET", f"/api/search?maker={quote('測試片商A')}")
+        self.assertEqual(st, 200)
+        self.assertEqual(by_maker["total"], 2)
+
+        st, by_series = self._req_json("GET", f"/api/search?series={quote('測試系列X')}")
+        self.assertEqual(st, 200)
+        self.assertEqual([it["canonical_code"] for it in by_series["items"]], ["SW-001"])
+
+        st, by_pfx = self._req_json("GET", "/api/search?code_prefix=SW")
+        self.assertEqual(st, 200)
+        self.assertEqual([it["canonical_code"] for it in by_pfx["items"]], ["SW-001"])
 
 
 if __name__ == "__main__":

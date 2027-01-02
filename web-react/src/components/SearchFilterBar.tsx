@@ -1,16 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDownWideNarrow,
-  ArrowRight,
   ArrowUpNarrowWide,
+  Building2,
   Calendar,
   Columns2,
-  FolderSearch,
+  Layers,
   LayoutGrid,
   List,
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Tag,
   User,
   X,
 } from 'lucide-react';
@@ -18,7 +19,6 @@ import {
   SEARCH_PLACEHOLDERS,
   SORT_FIELD_OPTIONS,
   STOCK_FILTER_OPTIONS,
-  looksLikePath,
 } from '../data/mockData';
 import type {
   LayoutMode,
@@ -40,7 +40,6 @@ export interface SearchFilterBarProps {
   ) => void;
   readonly onResetFilters: () => void;
   readonly onChangeLayoutMode: (mode: LayoutMode) => void;
-  readonly onJumpToPathLookup: (fragment: string) => void;
 }
 
 export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
@@ -51,11 +50,9 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
   onUpdateFilter,
   onResetFilters,
   onChangeLayoutMode,
-  onJumpToPathLookup,
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const showPathJump = looksLikePath(query.q);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -87,7 +84,9 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
     query.code_only ||
     query.has_cover ||
     Boolean(query.code_prefix) ||
-    Boolean(query.actor);
+    Boolean(query.actor) ||
+    Boolean(query.maker) ||
+    Boolean(query.series);
 
   const qualityFlags: readonly {
     readonly key:
@@ -152,7 +151,7 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
           value={query.q}
           onChange={(e) => onUpdateFilter('q', e.target.value)}
           placeholder={SEARCH_PLACEHOLDERS.catalog}
-          aria-label="搜尋番號、演員、片名或路徑"
+          aria-label="搜尋番號、演員、片名或片商"
           className="w-full bg-transparent text-sm text-ink placeholder:text-ink-muted/75 focus:outline-none dark:text-ink dark:placeholder:text-ink-muted/75 sm:text-base"
         />
         {query.q && (
@@ -169,26 +168,6 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
           /
         </kbd>
       </div>
-
-      {/* 智慧路徑偵測跳轉條 */}
-      {showPathJump && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-theme-card border border-accent/35 bg-accent-soft/80 px-4 py-2.5 text-xs text-ink dark:border-accent/40 dark:bg-accent-soft/70 dark:text-ink">
-          <div className="flex items-center gap-2">
-            <FolderSearch className="h-4 w-4 shrink-0 text-accent dark:text-accent" />
-            <span>
-              偵測到您輸入了檔案路徑片段，是否改用「舊路徑反查」追蹤歷史與現役位置？
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => onJumpToPathLookup(query.q)}
-            className="tactile-press inline-flex items-center gap-1 rounded-theme-pill bg-accent px-3 py-1 font-medium text-white shadow-theme-btn hover:bg-accent-deep dark:bg-accent dark:text-canvas"
-          >
-            <span>立即路徑反查</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
 
       {/* 快速篩選膠囊（全裝置自動折行，確保手機 / Pixel Fold / 桌面皆完整可見） */}
       <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
@@ -377,21 +356,68 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
         </div>
       </div>
 
-      {/* 目前鎖定的演員篩選標籤 */}
-      {query.actor && (
-        <div className="flex items-center gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 rounded-theme-pill border border-accent/40 bg-accent-soft px-3 py-1 font-medium text-accent dark:border-accent/40 dark:bg-accent-soft dark:text-accent">
-            <User className="h-3.5 w-3.5" />
-            <span>演員篩選：{query.actor}</span>
-            <button
-              type="button"
-              onClick={() => onUpdateFilter('actor', '')}
-              aria-label="移除演員篩選"
-              className="rounded-full p-0.5 hover:bg-accent/20"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </span>
+      {/* 目前鎖定的演員／片商／系列／番號前綴篩選標籤 */}
+      {(query.actor ||
+        query.maker ||
+        query.series ||
+        (query.code_prefix && query.code_prefix.toUpperCase() !== 'FC2')) && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {query.actor && (
+            <span className="inline-flex items-center gap-1.5 rounded-theme-pill border border-accent/40 bg-accent-soft px-3 py-1 font-medium text-accent dark:border-accent/40 dark:bg-accent-soft dark:text-accent">
+              <User className="h-3.5 w-3.5" />
+              <span>演員：{query.actor}</span>
+              <button
+                type="button"
+                onClick={() => onUpdateFilter('actor', '')}
+                aria-label="移除演員篩選"
+                className="rounded-full p-0.5 hover:bg-accent/20"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          )}
+          {query.maker && (
+            <span className="inline-flex items-center gap-1.5 rounded-theme-pill border border-accent/40 bg-accent-soft px-3 py-1 font-medium text-accent dark:border-accent/40 dark:bg-accent-soft dark:text-accent">
+              <Building2 className="h-3.5 w-3.5" />
+              <span>片商：{query.maker}</span>
+              <button
+                type="button"
+                onClick={() => onUpdateFilter('maker', '')}
+                aria-label="移除片商篩選"
+                className="rounded-full p-0.5 hover:bg-accent/20"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          )}
+          {query.series && (
+            <span className="inline-flex items-center gap-1.5 rounded-theme-pill border border-accent/40 bg-accent-soft px-3 py-1 font-medium text-accent dark:border-accent/40 dark:bg-accent-soft dark:text-accent">
+              <Layers className="h-3.5 w-3.5" />
+              <span>系列：{query.series}</span>
+              <button
+                type="button"
+                onClick={() => onUpdateFilter('series', '')}
+                aria-label="移除系列篩選"
+                className="rounded-full p-0.5 hover:bg-accent/20"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          )}
+          {query.code_prefix && query.code_prefix.toUpperCase() !== 'FC2' && (
+            <span className="inline-flex items-center gap-1.5 rounded-theme-pill border border-accent/40 bg-accent-soft px-3 py-1 font-mono font-medium text-accent dark:border-accent/40 dark:bg-accent-soft dark:text-accent">
+              <Tag className="h-3.5 w-3.5" />
+              <span>前綴：{query.code_prefix}</span>
+              <button
+                type="button"
+                onClick={() => onUpdateFilter('code_prefix', '')}
+                aria-label="移除番號前綴篩選"
+                className="rounded-full p-0.5 hover:bg-accent/20"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          )}
         </div>
       )}
 

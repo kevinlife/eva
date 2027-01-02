@@ -80,14 +80,19 @@ export function useVideoDetail() {
     [selectedId]
   );
 
-  const reloadDetail = useCallback(() => {
-    if (selectedId === null) return;
-    setLoading(true);
-    fetchVideoDetail(selectedId)
-      .then((res) => setDetail(res))
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [selectedId]);
+  const reloadDetail = useCallback(
+    (silent = false) => {
+      if (selectedId === null) return;
+      if (!silent) setLoading(true);
+      fetchVideoDetail(selectedId)
+        .then((res) => setDetail(res))
+        .catch(() => {})
+        .finally(() => {
+          if (!silent) setLoading(false);
+        });
+    },
+    [selectedId]
+  );
 
   return {
     selectedId,

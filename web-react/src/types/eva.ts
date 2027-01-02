@@ -16,7 +16,6 @@ export type SortOption =
   | 'size_asc'
   | 'rating_desc'
   | 'rating_asc';
-export type TriageStatus = 'unidentified' | 'uncoded' | 'code_only';
 
 export interface RenderedPaths {
   readonly linux: string | null;
@@ -106,6 +105,8 @@ export interface SearchQueryParams {
   readonly has_cover: boolean;
   readonly code_prefix: string;
   readonly actor: string;
+  readonly maker: string;
+  readonly series: string;
   readonly sort: SortOption;
   readonly page: number;
   readonly page_size: number;
@@ -235,30 +236,6 @@ export interface VideoPatchPayload {
   readonly primary_cover_file_id?: number;
 }
 
-export interface LocationHitItem extends PhysicalLocationItem {
-  readonly canonical_code: string | null;
-  readonly title: string;
-  readonly code_status: string;
-  readonly release_date: string | null;
-  readonly current_nas_videos: readonly {
-    readonly file_id: number;
-    readonly root_code: string;
-    readonly relative_path: string;
-    readonly filename: string;
-    readonly size_bytes: number | null;
-    readonly is_4k: number;
-    readonly is_ch_sub: number;
-    readonly is_ltx: number;
-    readonly paths: RenderedPaths;
-  }[];
-}
-
-export interface LocationLookupResponse {
-  readonly query: string;
-  readonly items: readonly LocationHitItem[];
-  readonly elapsed_ms: number;
-}
-
 export interface OverviewStatsResponse {
   readonly counts: {
     readonly total_videos: number;
@@ -309,32 +286,25 @@ export interface OverviewStatsResponse {
     readonly error_count: number;
   }[];
   readonly db_size_bytes: number;
+  readonly last_backup?: {
+    readonly created_at: string;
+    readonly filename: string;
+    readonly size_bytes: number;
+  } | null;
 }
 
-export interface PromotePreviewResponse {
-  readonly source_video_id: number;
-  readonly canonical_code: string;
-  readonly will_merge: boolean;
-  readonly merge_target: VideoCardItem | null;
-  readonly target_dir_rel: string;
-  readonly dst_root_code: string;
-  readonly moves: readonly {
-    readonly file_id: number;
-    readonly asset_type: string;
-    readonly src_root_code: string;
-    readonly src_relative_path: string;
-    readonly dst_root_code: string;
-    readonly dst_relative_path: string;
-    readonly size_bytes: number | null;
-  }[];
+export interface HotFacetItem {
+  readonly label: string;
+  readonly video_count: number;
 }
 
-export interface ScannerStatusResponse {
-  readonly running: boolean;
-  readonly started_at: string | null;
-  readonly last_result: Record<string, unknown> | null;
-  readonly last_error: string | null;
-  readonly recent_scan_runs: readonly Record<string, unknown>[];
+export interface HotFacetsResponse {
+  readonly query: string;
+  readonly limit: number;
+  readonly actors: readonly HotFacetItem[];
+  readonly makers: readonly HotFacetItem[];
+  readonly series: readonly HotFacetItem[];
+  readonly prefixes: readonly HotFacetItem[];
 }
 
 export interface HealthResponse {
@@ -486,6 +456,17 @@ export interface PilotMetadataLookupResponse {
   readonly elapsed_ms: number;
   readonly total: number;
   readonly candidates: readonly PilotMetadataCandidate[];
+}
+
+export interface FillVideoCoverResponse {
+  readonly ok: boolean;
+  readonly video_id: number;
+  readonly downloaded: boolean;
+  readonly skipped: boolean;
+  readonly reason?: string;
+  readonly file_id?: number;
+  readonly relative_path?: string;
+  readonly cover_url?: string;
 }
 
 export interface PilotSearchItem {

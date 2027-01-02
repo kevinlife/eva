@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import {
   Film,
   Moon,
-  RefreshCw,
   Sun,
   Wrench,
 } from 'lucide-react';
@@ -18,7 +17,6 @@ export interface TopNavBarProps {
   readonly colorMode: ColorMode;
   readonly pathMode: PathMode;
   readonly overview: OverviewStatsResponse | null;
-  readonly scanRunning: boolean;
   readonly readonlyMode?: boolean;
   readonly showHomeCovers: boolean;
   readonly onToggleHomeCovers: () => void;
@@ -30,7 +28,6 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
   colorMode,
   pathMode,
   overview,
-  scanRunning,
   readonlyMode = false,
   showHomeCovers,
   onToggleHomeCovers,
@@ -117,18 +114,14 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
             )}
           </button>
 
-          {/* 系統維運入口（唯讀模式顯示「典藏統計」，內含舊路徑反查、待識別轉正與 NAS 掃描） */}
+          {/* 系統維運入口（唯讀模式顯示「典藏統計」） */}
           <Link
             to="/ops"
-            title={readonlyMode ? '典藏統計' : '系統維運（含舊路徑反查、待識別轉正、NAS 掃描）'}
+            title={readonlyMode ? '典藏統計' : '系統維運（搬移任務、線上查詢與熱備份）'}
             className="tactile-press flex items-center gap-1.5 rounded-theme-pill bg-accent px-3 py-1.5 text-xs font-semibold text-white shadow-theme-btn hover:bg-accent-deep dark:bg-accent dark:text-canvas dark:hover:bg-accent-deep"
           >
-            {scanRunning && !readonlyMode ? (
-              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Wrench className="h-3.5 w-3.5" />
-            )}
-            <span>{readonlyMode ? '典藏統計' : scanRunning ? '掃描中' : '系統維運'}</span>
+            <Wrench className="h-3.5 w-3.5" />
+            <span>{readonlyMode ? '典藏統計' : '系統維運'}</span>
           </Link>
         </div>
       </div>

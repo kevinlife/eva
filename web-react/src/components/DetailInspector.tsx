@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -18,7 +18,7 @@ import {
   Unlock,
   X,
 } from 'lucide-react';
-import { submitMagnetDownload } from '../api/client';
+import { fillVideoCoverFromUrl, submitMagnetDownload } from '../api/client';
 import {
   ACTION_LABELS,
   LOCATION_STATE_LABELS,
@@ -54,7 +54,7 @@ export interface DetailInspectorProps {
   readonly onSelectActor: (actorName: string) => void;
   readonly onCopyText: (text: string, label: string) => void;
   readonly onSaveMetadata: (payload: VideoPatchPayload) => Promise<void>;
-  readonly onOpenPromote?: (videoId: number) => void;
+  readonly onCoverFilled?: (videoId: number) => void;
   readonly onOpenIntake?: (videoId: number) => void;
   readonly onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }
@@ -72,7 +72,7 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
   onSelectActor,
   onCopyText,
   onSaveMetadata,
-  onOpenPromote,
+  onCoverFilled,
   onOpenIntake,
   onNotify,
 }) => {
@@ -93,22 +93,43 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
   const [notesDraft, setNotesDraft] = useState('');
   const [lockedDraft, setLockedDraft] = useState(false);
 
+  const prevVideoIdRef = useRef<number | null>(null);
+  const editingRef = useRef(false);
+
   useEffect(() => {
-    setEditing(false);
-    setMetaLookupOpen(false);
-    setActiveCoverIdx(0);
-    setPendingDownload(null);
-    setDownloading(false);
-    if (!detail) return;
-    setTitleDraft(detail.video.title || '');
-    setReleaseDraft(detail.video.release_date || '');
-    setMakerDraft(detail.video.maker || '');
-    setDirectorDraft(detail.video.director || '');
-    setSeriesDraft(detail.video.series || '');
-    setActorsDraft(detail.actors.join('、'));
-    setNotesDraft(detail.video.notes || '');
-    setLockedDraft(detail.video.is_metadata_locked);
-  }, [detail]);
+    editingRef.current = editing;
+  }, [editing]);
+
+  const resetDraftsFromDetail = useCallback((d: VideoDetailResponse | null) => {
+    if (!d) return;
+    setTitleDraft(d.video.title || '');
+    setReleaseDraft(d.video.release_date || '');
+    setMakerDraft(d.video.maker || '');
+    setDirectorDraft(d.video.director || '');
+    setSeriesDraft(d.video.series || '');
+    setActorsDraft(d.actors.join('、'));
+    setNotesDraft(d.video.notes || '');
+    setLockedDraft(d.video.is_metadata_locked);
+  }, []);
+
+  useEffect(() => {
+    const nextVid = detail?.video.video_id ?? null;
+    if (nextVid !== prevVideoIdRef.current) {
+      prevVideoIdRef.current = nextVid;
+      editingRef.current = false;
+      setEditing(false);
+      setMetaLookupOpen(false);
+      setActiveCoverIdx(0);
+      setPendingDownload(null);
+      setDownloading(false);
+      resetDraftsFromDetail(detail);
+      return;
+    }
+    // 同一部作品就地刷新（例如自動補齊封面）時，編輯中不重置模式與草稿
+    if (!editingRef.current) {
+      resetDraftsFromDetail(detail);
+    }
+  }, [detail, resetDraftsFromDetail]);
 
   useEffect(() => {
     if (!pendingDownload) return;
@@ -238,6 +259,33 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
       setActorsDraft(cand.actors.join('、'));
       filled.push('演員');
     }
+
+    const shouldFillCover =
+      !readonlyMode && coverFiles.length === 0 && Boolean(cand.cover_url);
+
+    if (shouldFillCover && cand.cover_url) {
+      const targetVideoId = video.video_id;
+      const targetCoverUrl = cand.cover_url;
+      onNotify?.(
+        filled.length > 0
+          ? `已帶入「${cand.source_label}」欄位（${filled.join('、')}），正在同步補齊本機封面…`
+          : '正在同步補齊本機封面…',
+        'info'
+      );
+      void fillVideoCoverFromUrl(targetVideoId, targetCoverUrl)
+        .then((res) => {
+          if (res.downloaded) {
+            onCoverFilled?.(targetVideoId);
+            onNotify?.('已同步補齊本機封面（不需存檔即已生效）', 'success');
+          }
+        })
+        .catch((err: unknown) => {
+          const msg = err instanceof Error ? err.message : '下載失敗';
+          onNotify?.(`補齊本機封面失敗：${msg}`, 'error');
+        });
+      return;
+    }
+
     if (filled.length > 0) {
       onNotify?.(
         `已帶入「${cand.source_label}」欄位（${filled.join('、')}），請確認後點擊「儲存變更」`,
@@ -302,16 +350,6 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5">
-          {!readonlyMode && video.code_status !== 'coded' && onOpenPromote && (
-            <button
-              type="button"
-              onClick={() => onOpenPromote(video.video_id)}
-              className="tactile-press inline-flex items-center gap-1 rounded-theme-pill bg-accent px-2.5 py-1 text-xs font-semibold text-white shadow-theme-btn dark:bg-accent dark:text-canvas"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>轉正番號</span>
-            </button>
-          )}
           {!readonlyMode && video.code_status === 'coded' && onOpenIntake && (
             <button
               type="button"
@@ -325,7 +363,14 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
           {!readonlyMode && (
             <button
               type="button"
-              onClick={() => setEditing((v) => !v)}
+              onClick={() => {
+                if (editing) {
+                  resetDraftsFromDetail(detail);
+                  setEditing(false);
+                } else {
+                  setEditing(true);
+                }
+              }}
               className="tactile-press inline-flex items-center gap-1 rounded-theme-pill border border-hairline bg-subtle px-2.5 py-1 text-xs font-medium text-ink shadow-theme-btn hover:border-accent/50 dark:border-hairline dark:bg-subtle dark:text-ink"
             >
               <Edit3 className="h-3.5 w-3.5" />
@@ -506,7 +551,10 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
             <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setEditing(false)}
+                onClick={() => {
+                  resetDraftsFromDetail(detail);
+                  setEditing(false);
+                }}
                 className="rounded-theme-pill border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted dark:border-hairline dark:bg-surface dark:text-ink-muted"
               >
                 取消

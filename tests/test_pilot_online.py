@@ -450,6 +450,97 @@ class TestPilotOnline(unittest.TestCase):
         hot_codes = [it["canonical_code"] for it in hot_res["items"]]
         self.assertEqual(hot_codes, ["HOT-W1", "NEW-D1", "FAN-001"])
 
+    def test_fill_video_cover_from_url_and_guards(self) -> None:
+        svc = self.server.service
+        seen_urls: list[str] = []
+
+        def _fake_cover_dl(_client, url: str, dst: Path) -> tuple[bool, int, str]:
+            seen_urls.append(url)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            data = b"\xff\xd8\xff\xe0" + b"F" * 8000
+            dst.write_bytes(data)
+            return True, len(data), "jpeg ok"
+
+        # 案例 A：缺封面且 is_metadata_locked=1 之作品，自動升級 /covers/、存入 EVA_COVERS，且不改動主表 metadata
+        res_a = svc.fill_video_cover_from_url(
+            self.vid_locked,
+            cover_url="https://c0.jdbstatic.com/thumbs/lo/LOCK001.jpg",
+            cover_downloader=_fake_cover_dl,
+        )
+        self.assertTrue(res_a["ok"])
+        self.assertTrue(res_a["downloaded"])
+        self.assertFalse(res_a["skipped"])
+        self.assertEqual(seen_urls, ["https://c0.jdbstatic.com/covers/lo/LOCK001.jpg"])
+        self.assertEqual(res_a["relative_path"], "L/LOCK/LOCK-001/LOCK-001-cover.jpg")
+        self.assertTrue((self.cover_dir / "L/LOCK/LOCK-001/LOCK-001-cover.jpg").is_file())
+
+        conn = connect_db(self.db_path, read_only=True)
+        try:
+            vrow = conn.execute("SELECT title FROM videos WHERE video_id=?", (self.vid_locked,)).fetchone()
+            self.assertEqual(vrow["title"], "人工保護原標題")
+            mrow = conn.execute(
+                "SELECT asset_type, is_primary, status, relative_path FROM media_files WHERE video_id=? AND asset_type='cover'",
+                (self.vid_locked,),
+            ).fetchone()
+            self.assertIsNotNone(mrow)
+            self.assertEqual(mrow["is_primary"], 1)
+            self.assertEqual(mrow["status"], "present")
+            self.assertEqual(mrow["relative_path"], "L/LOCK/LOCK-001/LOCK-001-cover.jpg")
+            lrow = conn.execute(
+                "SELECT location_state, relative_path FROM physical_locations WHERE video_id=? AND asset_type='cover'",
+                (self.vid_locked,),
+            ).fetchone()
+            self.assertIsNotNone(lrow)
+            self.assertEqual(lrow["location_state"], "active")
+        finally:
+            conn.close()
+
+        # 案例 B：已有本機封面時略過不重複下載／不覆蓋
+        res_b = svc.fill_video_cover_from_url(
+            self.vid_locked,
+            cover_url="https://c0.jdbstatic.com/thumbs/lo/LOCK001_NEW.jpg",
+            cover_downloader=_fake_cover_dl,
+        )
+        self.assertTrue(res_b["ok"])
+        self.assertFalse(res_b["downloaded"])
+        self.assertTrue(res_b["skipped"])
+        self.assertEqual(len(seen_urls), 1)
+
+        # 案例 C：HTTP 內網 SSRF 攔截 400、未知 video_id 回傳 404
+        self.assertEqual(
+            self._req("POST", f"/api/videos/{self.vid_stock}/cover-from-url", {"cover_url": "http://127.0.0.1/x.jpg"})[0],
+            400,
+        )
+        self.assertEqual(
+            self._req("POST", "/api/videos/999999/cover-from-url", {"cover_url": "https://example.com/x.jpg"})[0],
+            404,
+        )
+
+        # 案例 D：唯讀模式強制回傳 403
+        ro_srv = create_server(
+            host="127.0.0.1",
+            port=0,
+            settings=self.settings,
+            static_dir=self.tmp_dir / "dist",
+            logger=self.logger,
+            readonly=True,
+        )
+        ro_base = f"http://127.0.0.1:{ro_srv.server_port}"
+        threading.Thread(target=ro_srv.serve_forever, daemon=True).start()
+        try:
+            self.assertEqual(
+                self._req(
+                    "POST",
+                    f"/api/videos/{self.vid_stock}/cover-from-url",
+                    {"cover_url": "https://example.com/a.jpg"},
+                    base=ro_base,
+                )[0],
+                403,
+            )
+        finally:
+            ro_srv.shutdown()
+            ro_srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()
