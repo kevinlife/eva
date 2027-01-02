@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { fetchHealth, fetchOverviewStats } from './api/client';
 import AmbientOrb from './components/AmbientOrb';
@@ -104,6 +104,23 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
     viewport === 'foldable' &&
     theme.layoutMode === 'auto';
 
+  const { closeVideo } = detailState;
+  const prevPathnameRef = useRef(location.pathname);
+  const wasInlineSplitRef = useRef(isInlineSplitActive);
+  const hasVideoHash = /^#video=\d+$/.test(location.hash);
+  const leavingRoute = prevPathnameRef.current !== location.pathname;
+  const leavingInlineSplit = wasInlineSplitRef.current && !isInlineSplitActive;
+
+  useEffect(() => {
+    const pathChanged = prevPathnameRef.current !== location.pathname;
+    const exitedInlineSplit = wasInlineSplitRef.current && !isInlineSplitActive;
+    if (exitedInlineSplit || (pathChanged && !hasVideoHash)) {
+      closeVideo();
+    }
+    prevPathnameRef.current = location.pathname;
+    wasInlineSplitRef.current = isInlineSplitActive;
+  }, [location.pathname, hasVideoHash, isInlineSplitActive, closeVideo]);
+
   return (
     <div className={`relative min-h-dvh bg-canvas text-ink dark:bg-canvas dark:text-ink ${className}`}>
       <AmbientOrb />
@@ -176,7 +193,12 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
       <MobileBottomDock readonlyMode={readonlyMode} />
 
       <DetailDrawer
-        open={detailState.selectedId !== null && !isInlineSplitActive}
+        open={
+          detailState.selectedId !== null &&
+          !isInlineSplitActive &&
+          !leavingInlineSplit &&
+          !(leavingRoute && !hasVideoHash)
+        }
         detail={detailState.detail}
         loading={detailState.loading}
         saving={detailState.saving}

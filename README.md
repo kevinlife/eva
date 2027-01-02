@@ -13,7 +13,7 @@ Personal media archive (`mv.db`), multi-source magnet aggregation, append-only p
   - Morning Mist Cream (`#F6F4EF`) / Midnight Sleep Blue-Black (`#0D111A`), `28px` organic rounded corners, animated breathing gradient orb, and micro-neumorphic tactile buttons.
 - **Three Responsive Layouts**:
   - **Desktop (`≥ 1180px`)**: Centered wide stage (`1280px` / `1320px`) with grid/list toggle and slide-over detail drawer (`#video=<id>` deep links, `/` search focus shortcut, `Esc` to close).
-  - **Tablet / Pixel Fold 11 Unfolded (`720px–1179px`)**: Fold-aware dual-pane master-detail workspace (searchable list on the left, live detail inspector on the right).
+  - **Tablet / Pixel Fold 11 Unfolded (`720px–1179px`)**: Fold-aware dual-pane master-detail workspace (searchable list on the left, live detail inspector on the right); leaving the split view (e.g. navigating to System Ops, changing layout, or folding the screen) automatically clears the pre-selected item so the detail drawer never pops up unexpectedly.
   - **Mobile / Pixel Fold 11 Cover (`< 720px`)**: Single-column touch-friendly cards with one-tap copy path/magnet buttons and a floating bottom navigation dock.
 - **Fast Search & Filtering**:
   - SQLite FTS5 Trigram two-stage search by catalog code (including legacy aliases & compact keys), actor, Chinese/Japanese title, maker, release date range, and storage pool.
