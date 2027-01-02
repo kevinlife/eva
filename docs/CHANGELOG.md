@@ -6,6 +6,18 @@
 
 ## [未發布]
 
+## [2.4.0] - 2027-01-02
+
+### 新增
+
+- **「我的最愛」單人收藏功能**：
+  - `videos` 資料表新增 `is_favorite` 與 `favorited_at` 欄位及部分索引 `idx_videos_favorite`（`ensure_video_favorite_columns` 於非唯讀啟動／寫入時自動 `ALTER TABLE` 遷移，舊版與唯讀快照安全降級）。
+  - 新增 `POST /api/videos/<id>/favorite`（唯讀模式強制 `403 Forbidden`）：切換收藏狀態**不動 `videos.updated_at`**、不重算 FTS5、不受 `is_metadata_locked` 阻擋。
+  - 首頁網格／清單／行動端／Pixel Fold 雙欄卡片的標題左側新增獨立可點擊星星按鈕（防誤觸 `stopPropagation()`、樂觀更新與失敗回滾；於「我的最愛」篩選下取消星星會暫留畫面以防手滑）；詳情頁頂部工具列新增一鍵 `收藏 / 已收藏` 膠囊（免進編輯模式）。唯讀模式下已收藏作品僅顯示靜態實心星與標籤。
+- **新增「`★ 我的最愛`」與「`🔒 已鎖定`」篩選膠囊**：
+  - `GET /api/search` 新增 `is_favorite=1` 與 `is_locked=1` 篩選條件（唯讀模式保留可用）。
+  - 當位於預設「審查」篩選下點選「`★ 我的最愛`」或「`🔒 已鎖定`」時，自動將 `stock` 切換為「全部作品」，避免誤過濾掉在庫作品或舊片。
+
 ## [2.3.1] - 2027-01-02
 
 ### 變更

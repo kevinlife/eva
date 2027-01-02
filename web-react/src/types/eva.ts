@@ -50,6 +50,7 @@ export interface VideoCardItem {
   readonly director: string | null;
   readonly series: string | null;
   readonly is_metadata_locked: boolean;
+  readonly is_favorite?: boolean;
   readonly updated_at: string | null;
   readonly actors: readonly string[];
   readonly has_nas_stock: boolean;
@@ -104,6 +105,8 @@ export interface SearchQueryParams {
   readonly multi_file: boolean;
   readonly code_only: boolean;
   readonly has_cover: boolean;
+  readonly is_favorite: boolean;
+  readonly is_locked: boolean;
   readonly code_prefix: string;
   readonly actor: string;
   readonly maker: string;
@@ -268,6 +271,8 @@ export interface VideoDetailResponse {
     readonly notes: string | null;
     readonly metadata_source: string | null;
     readonly is_metadata_locked: boolean;
+    readonly is_favorite?: boolean;
+    readonly favorited_at?: string | null;
     readonly created_at: string | null;
     readonly updated_at: string | null;
   };
@@ -280,6 +285,13 @@ export interface VideoDetailResponse {
   readonly video_sources: readonly VideoSourceItem[];
   readonly magnets: readonly MagnetItem[];
   readonly merges: readonly Record<string, unknown>[];
+}
+
+export interface SetVideoFavoriteResponse {
+  readonly ok: boolean;
+  readonly video_id: number;
+  readonly is_favorite: boolean;
+  readonly favorited_at: string | null;
 }
 
 export interface VideoPatchPayload {

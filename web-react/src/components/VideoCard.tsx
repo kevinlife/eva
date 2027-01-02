@@ -11,8 +11,10 @@ export interface VideoCardProps {
   readonly pathMode: PathMode;
   readonly selected?: boolean;
   readonly showCover?: boolean;
+  readonly readonlyMode?: boolean;
   readonly onSelect: (videoId: number) => void;
   readonly onSelectActor: (actorName: string) => void;
+  readonly onToggleFavorite?: (videoId: number, nextFavorite: boolean) => void;
   readonly onCopyText: (text: string, label: string) => void;
 }
 
@@ -22,11 +24,14 @@ export const VideoCard: React.FC<VideoCardProps> = ({
   pathMode,
   selected = false,
   showCover = true,
+  readonlyMode = false,
   onSelect,
   onSelectActor,
+  onToggleFavorite,
   onCopyText,
 }) => {
   const codeLabel = item.canonical_code || `#${item.video_id}`;
+  const isFav = Boolean(item.is_favorite);
   const isLtx = item.nas_has_ltx || item.mag_has_ltx;
   const is4k = item.nas_has_4k || item.mag_has_4k;
   const isChSub = item.nas_has_ch_sub || item.mag_has_ch_sub;
@@ -56,6 +61,41 @@ export const VideoCard: React.FC<VideoCardProps> = ({
     if (bestMagnetUri) {
       onCopyText(bestMagnetUri, `已複製最佳磁力（${codeLabel}）`);
     }
+  };
+
+  const renderFavoriteStar = () => {
+    if (!readonlyMode && onToggleFavorite) {
+      return (
+        <button
+          type="button"
+          aria-label={isFav ? `取消收藏 ${codeLabel}` : `加入我的最愛 ${codeLabel}`}
+          aria-pressed={isFav}
+          title={isFav ? '點擊取消我的最愛' : '點擊加入我的最愛'}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavorite(item.video_id, !isFav);
+          }}
+          className={`tactile-press -ml-1 -mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors ${
+            isFav
+              ? 'text-gold hover:bg-gold-soft dark:text-gold dark:hover:bg-gold-soft'
+              : 'text-ink-muted/55 hover:bg-gold-soft hover:text-gold dark:text-ink-muted/55 dark:hover:bg-gold-soft dark:hover:text-gold'
+          }`}
+        >
+          <Star className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+        </button>
+      );
+    }
+    if (isFav) {
+      return (
+        <span
+          title="已加入我的最愛"
+          className="mt-0.5 inline-flex shrink-0 items-center justify-center text-gold dark:text-gold"
+        >
+          <Star className="h-4 w-4 fill-current" />
+        </span>
+      );
+    }
+    return null;
   };
 
   // 清單列 / Pixel Fold 11 展開雙欄左面板 / 行動端拇指友善卡片
@@ -113,9 +153,12 @@ export const VideoCard: React.FC<VideoCardProps> = ({
             </div>
           </div>
 
-          <h3 className="line-clamp-2 font-display text-sm font-semibold leading-snug text-ink dark:text-ink">
-            {item.title || `（無片名 · ${codeLabel}）`}
-          </h3>
+          <div className="flex items-start gap-1">
+            {renderFavoriteStar()}
+            <h3 className="line-clamp-2 min-w-0 flex-1 font-display text-sm font-semibold leading-snug text-ink dark:text-ink">
+              {item.title || `（無片名 · ${codeLabel}）`}
+            </h3>
+          </div>
 
           <VideoBadges
             hasNasStock={item.has_nas_stock}
@@ -268,9 +311,12 @@ export const VideoCard: React.FC<VideoCardProps> = ({
           compact
         />
 
-        <h3 className="line-clamp-2 min-h-[2.5rem] font-display text-[15px] font-semibold leading-snug text-ink transition-colors group-hover:text-accent dark:text-ink">
-          {item.title || `（無片名 · ${codeLabel}）`}
-        </h3>
+        <div className="flex min-h-[2.5rem] items-start gap-1">
+          {renderFavoriteStar()}
+          <h3 className="line-clamp-2 min-w-0 flex-1 font-display text-[15px] font-semibold leading-snug text-ink transition-colors group-hover:text-accent dark:text-ink">
+            {item.title || `（無片名 · ${codeLabel}）`}
+          </h3>
+        </div>
 
         {/* 演員標籤 */}
         <div className="flex flex-wrap items-center gap-1.5">

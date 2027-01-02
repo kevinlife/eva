@@ -94,6 +94,28 @@ export function useVideoDetail() {
     [selectedId]
   );
 
+  const patchDetailFavorite = useCallback(
+    (videoId: number, isFavorite: boolean, favoritedAt?: string | null) => {
+      setDetail((prev) => {
+        if (!prev || prev.video.video_id !== videoId) return prev;
+        return {
+          ...prev,
+          video: {
+            ...prev.video,
+            is_favorite: isFavorite,
+            favorited_at:
+              favoritedAt !== undefined
+                ? favoritedAt
+                : isFavorite
+                  ? prev.video.favorited_at ?? null
+                  : null,
+          },
+        };
+      });
+    },
+    []
+  );
+
   return {
     selectedId,
     detail,
@@ -104,5 +126,6 @@ export function useVideoDetail() {
     closeVideo,
     saveMetadata,
     reloadDetail,
+    patchDetailFavorite,
   };
 }

@@ -51,6 +51,7 @@ export interface CatalogPageProps {
   readonly onCoverFilled?: (videoId: number) => void;
   readonly onOpenIntake?: (videoId: number) => void;
   readonly onPlayMedia?: (target: PlayMediaTarget) => void;
+  readonly onToggleFavorite?: (videoId: number, nextFavorite: boolean) => void;
   readonly onCopyText: (text: string, label: string) => void;
   readonly onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }
@@ -80,6 +81,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
   onCoverFilled,
   onOpenIntake,
   onPlayMedia,
+  onToggleFavorite,
   onCopyText,
   onNotify,
 }) => {
@@ -201,8 +203,10 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                     pathMode={pathMode}
                     selected={selectedVideoId === item.video_id}
                     showCover={showHomeCovers}
+                    readonlyMode={readonlyMode}
                     onSelect={onOpenVideo}
                     onSelectActor={handleSelectActor}
+                    onToggleFavorite={onToggleFavorite}
                     onCopyText={onCopyText}
                   />
                 ))}
@@ -242,6 +246,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   onCoverFilled={onCoverFilled}
                   onOpenIntake={onOpenIntake}
                   onPlayMedia={onPlayMedia}
+                  onToggleFavorite={onToggleFavorite}
                   onNotify={onNotify}
                 />
               </div>
@@ -291,8 +296,10 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   pathMode={pathMode}
                   selected={selectedVideoId === item.video_id}
                   showCover={showHomeCovers}
+                  readonlyMode={readonlyMode}
                   onSelect={onOpenVideo}
                   onSelectActor={handleSelectActor}
+                  onToggleFavorite={onToggleFavorite}
                   onCopyText={onCopyText}
                 />
               ))}

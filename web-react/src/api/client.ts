@@ -14,6 +14,7 @@ import type {
   PlaySessionResponse,
   SearchQueryParams,
   SearchResponse,
+  SetVideoFavoriteResponse,
   TopActorItem,
   TransferJobItem,
   TransferJobsListResponse,
@@ -92,6 +93,8 @@ export function searchVideos(query: SearchQueryParams): Promise<SearchResponse> 
   if (query.multi_file) params.set('multi_file', '1');
   if (query.code_only) params.set('code_only', '1');
   if (query.has_cover) params.set('has_cover', '1');
+  if (query.is_favorite) params.set('is_favorite', '1');
+  if (query.is_locked) params.set('is_locked', '1');
   if (query.code_prefix.trim()) params.set('code_prefix', query.code_prefix.trim());
   if (query.actor.trim()) params.set('actor', query.actor.trim());
   if (query.maker.trim()) params.set('maker', query.maker.trim());
@@ -113,6 +116,16 @@ export function patchVideo(
   return requestJson<VideoDetailResponse>(`/api/videos/${videoId}`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
+  });
+}
+
+export function setVideoFavorite(
+  videoId: number,
+  isFavorite: boolean
+): Promise<SetVideoFavoriteResponse> {
+  return requestJson<SetVideoFavoriteResponse>(`/api/videos/${videoId}/favorite`, {
+    method: 'POST',
+    body: JSON.stringify({ is_favorite: isFavorite }),
   });
 }
 

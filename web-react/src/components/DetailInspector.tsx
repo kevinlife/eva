@@ -60,6 +60,7 @@ export interface DetailInspectorProps {
   readonly onCoverFilled?: (videoId: number) => void;
   readonly onOpenIntake?: (videoId: number) => void;
   readonly onPlayMedia?: (target: PlayMediaTarget) => void;
+  readonly onToggleFavorite?: (videoId: number, nextFavorite: boolean) => void;
   readonly onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }
 
@@ -79,6 +80,7 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
   onCoverFilled,
   onOpenIntake,
   onPlayMedia,
+  onToggleFavorite,
   onNotify,
 }) => {
   const [editing, setEditing] = useState(false);
@@ -349,6 +351,30 @@ export const DetailInspector: React.FC<DetailInspectorProps> = ({
               <span className="inline-flex items-center gap-1 rounded-theme-pill border border-stock/40 bg-stock-soft px-2.5 py-1 text-[11px] font-medium text-stock dark:border-stock/40 dark:bg-stock-soft dark:text-stock">
                 <Lock className="h-3 w-3" />
                 <span>已鎖定</span>
+              </span>
+            )
+          )}
+
+          {!readonlyMode && onToggleFavorite ? (
+            <button
+              type="button"
+              onClick={() => onToggleFavorite(video.video_id, !video.is_favorite)}
+              aria-pressed={Boolean(video.is_favorite)}
+              title={video.is_favorite ? '點擊取消我的最愛' : '點擊加入我的最愛'}
+              className={`tactile-press inline-flex items-center gap-1 rounded-theme-pill border px-2.5 py-1 text-[11px] font-medium ${
+                video.is_favorite
+                  ? 'border-gold/45 bg-gold-soft text-gold dark:border-gold/45 dark:bg-gold-soft dark:text-gold'
+                  : 'border-hairline bg-subtle text-ink-muted hover:border-gold/50 hover:text-gold dark:border-hairline dark:bg-subtle dark:text-ink-muted dark:hover:text-gold'
+              }`}
+            >
+              <Star className={`h-3 w-3 ${video.is_favorite ? 'fill-current' : ''}`} />
+              <span>{video.is_favorite ? '已收藏' : '收藏'}</span>
+            </button>
+          ) : (
+            video.is_favorite && (
+              <span className="inline-flex items-center gap-1 rounded-theme-pill border border-gold/45 bg-gold-soft px-2.5 py-1 text-[11px] font-medium text-gold dark:border-gold/45 dark:bg-gold-soft dark:text-gold">
+                <Star className="h-3 w-3 fill-current" />
+                <span>已收藏</span>
               </span>
             )
           )}

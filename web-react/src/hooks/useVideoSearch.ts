@@ -15,6 +15,8 @@ export const DEFAULT_SEARCH_QUERY: SearchQueryParams = {
   multi_file: false,
   code_only: false,
   has_cover: false,
+  is_favorite: false,
+  is_locked: false,
   code_prefix: '',
   actor: '',
   maker: '',
@@ -74,6 +76,8 @@ export function useVideoSearch(initialActor = '') {
     query.multi_file,
     query.code_only,
     query.has_cover,
+    query.is_favorite,
+    query.is_locked,
     query.code_prefix,
     query.actor,
     query.maker,
@@ -86,11 +90,18 @@ export function useVideoSearch(initialActor = '') {
 
   const updateFilter = useCallback(
     <K extends keyof SearchQueryParams>(key: K, value: SearchQueryParams[K]) => {
-      setQuery((prev) => ({
-        ...prev,
-        [key]: value,
-        page: key === 'page' ? (value as number) : 1,
-      }));
+      setQuery((prev) => {
+        const autoAllStock =
+          (key === 'is_favorite' || key === 'is_locked') &&
+          value === true &&
+          prev.stock === 'review';
+        return {
+          ...prev,
+          ...(autoAllStock ? { stock: 'all' as const } : {}),
+          [key]: value,
+          page: key === 'page' ? (value as number) : 1,
+        };
+      });
     },
     []
   );
@@ -126,6 +137,19 @@ export function useVideoSearch(initialActor = '') {
     setRefreshTick((t) => t + 1);
   }, []);
 
+  const patchItemFavorite = useCallback((videoId: number, isFavorite: boolean) => {
+    setResult((prev) => {
+      if (!prev) return prev;
+      let changed = false;
+      const nextItems = prev.items.map((item) => {
+        if (item.video_id !== videoId) return item;
+        changed = true;
+        return { ...item, is_favorite: isFavorite };
+      });
+      return changed ? { ...prev, items: nextItems } : prev;
+    });
+  }, []);
+
   return {
     query,
     result,
@@ -135,5 +159,6 @@ export function useVideoSearch(initialActor = '') {
     applyFacetFilter,
     resetFilters,
     refresh,
+    patchItemFavorite,
   };
 }

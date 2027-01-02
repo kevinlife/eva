@@ -26,6 +26,7 @@ _STREAM_SESSION_RE = re.compile(r"^/api/stream/([A-Za-z0-9_]+)$")
 _VIDEO_INTAKE_PREVIEW_RE = re.compile(r"^/api/videos/(\d+)/intake-preview$")
 _VIDEO_INTAKE_RE = re.compile(r"^/api/videos/(\d+)/intake$")
 _VIDEO_COVER_FILL_RE = re.compile(r"^/api/videos/(\d+)/cover-from-url$")
+_VIDEO_FAVORITE_RE = re.compile(r"^/api/videos/(\d+)/favorite$")
 _JOB_ID_RE = re.compile(r"^/api/jobs/(\d+)$")
 _PILOT_IMPORT_TASK_RE = re.compile(r"^/api/pilot/import/([A-Za-z0-9_-]+)$")
 
@@ -268,6 +269,8 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                     multi_file=_qs_bool(qs, "multi_file"),
                     code_only=_qs_bool(qs, "code_only"),
                     has_cover=_qs_bool(qs, "has_cover"),
+                    is_locked=_qs_bool(qs, "is_locked"),
+                    is_favorite=_qs_bool(qs, "is_favorite"),
                     code_prefix=_qs_first(qs, "code_prefix") or ("FC2" if _qs_bool(qs, "is_fc2") else ""),
                     actor=_qs_first(qs, "actor"),
                     maker=_qs_first(qs, "maker"),
@@ -488,6 +491,21 @@ class EvaRequestHandler(BaseHTTPRequestHandler):
                     video_id=vid_val,
                     code=str(payload.get("code") or ""),
                 )
+                self._send_json(HTTPStatus.OK, res)
+                return
+
+            m_fav = _VIDEO_FAVORITE_RE.match(path)
+            if m_fav:
+                payload = self._read_json_body()
+                if "is_favorite" not in payload:
+                    raise ValueError("缺少 is_favorite 參數")
+                res = srv.service.set_video_favorite(
+                    int(m_fav.group(1)),
+                    bool(payload.get("is_favorite")),
+                )
+                if res is None:
+                    self._send_error_json(HTTPStatus.NOT_FOUND, "找不到指定的作品")
+                    return
                 self._send_json(HTTPStatus.OK, res)
                 return
 

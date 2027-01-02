@@ -17,6 +17,7 @@ export interface DetailDrawerProps {
   readonly onCoverFilled?: (videoId: number) => void;
   readonly onOpenIntake?: (videoId: number) => void;
   readonly onPlayMedia?: (target: PlayMediaTarget) => void;
+  readonly onToggleFavorite?: (videoId: number, nextFavorite: boolean) => void;
   readonly onNotify?: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }
 
@@ -35,6 +36,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
   onCoverFilled,
   onOpenIntake,
   onPlayMedia,
+  onToggleFavorite,
   onNotify,
 }) => {
   useEffect(() => {
@@ -78,6 +80,7 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
           onCoverFilled={onCoverFilled}
           onOpenIntake={onOpenIntake}
           onPlayMedia={onPlayMedia}
+          onToggleFavorite={onToggleFavorite}
           onNotify={onNotify}
         />
       </div>

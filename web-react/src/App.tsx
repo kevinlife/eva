@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { fetchHealth, fetchOverviewStats } from './api/client';
+import { fetchHealth, fetchOverviewStats, setVideoFavorite } from './api/client';
 import AmbientOrb from './components/AmbientOrb';
 import DetailDrawer from './components/DetailDrawer';
 import IntakeModal from './components/IntakeModal';
@@ -101,6 +101,30 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
     [detailState]
   );
 
+  const handleToggleFavorite = useCallback(
+    async (videoId: number, nextFavorite: boolean) => {
+      if (readonlyMode) return;
+      // 樂觀更新：立即切換星星並保留當前卡片（防手滑誤取消）
+      search.patchItemFavorite(videoId, nextFavorite);
+      detailState.patchDetailFavorite(videoId, nextFavorite);
+      try {
+        const res = await setVideoFavorite(videoId, nextFavorite);
+        search.patchItemFavorite(res.video_id, res.is_favorite);
+        detailState.patchDetailFavorite(res.video_id, res.is_favorite, res.favorited_at);
+        pushToast(
+          res.is_favorite ? '已加入我的最愛' : '已取消我的最愛',
+          'success'
+        );
+      } catch (err: unknown) {
+        // 失敗回滾
+        search.patchItemFavorite(videoId, !nextFavorite);
+        detailState.patchDetailFavorite(videoId, !nextFavorite);
+        pushToast(err instanceof Error ? err.message : '更新我的最愛失敗', 'error');
+      }
+    },
+    [readonlyMode, search, detailState, pushToast]
+  );
+
   const handleSelectActorGlobal = useCallback(
     (actorName: string) => {
       search.updateFilter('actor', actorName);
@@ -180,6 +204,7 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
                 onCoverFilled={handleCoverFilled}
                 onOpenIntake={setIntakeVideoId}
                 onPlayMedia={setPlayingMedia}
+                onToggleFavorite={readonlyMode ? undefined : handleToggleFavorite}
                 onCopyText={copyText}
                 onNotify={pushToast}
               />
@@ -228,6 +253,7 @@ const AppShell: React.FC<AppShellProps> = ({ className = '' }) => {
         onCoverFilled={handleCoverFilled}
         onOpenIntake={setIntakeVideoId}
         onPlayMedia={setPlayingMedia}
+        onToggleFavorite={readonlyMode ? undefined : handleToggleFavorite}
         onNotify={pushToast}
       />
 

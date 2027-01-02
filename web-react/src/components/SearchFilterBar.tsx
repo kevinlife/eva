@@ -8,9 +8,11 @@ import {
   Layers,
   LayoutGrid,
   List,
+  Lock,
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Star,
   Tag,
   User,
   X,
@@ -86,6 +88,8 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
     query.multi_file ||
     query.code_only ||
     query.has_cover ||
+    query.is_favorite ||
+    query.is_locked ||
     Boolean(query.code_prefix) ||
     Boolean(query.actor) ||
     Boolean(query.maker) ||
@@ -195,6 +199,19 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
 
           <span className="mx-1 hidden h-4 w-px bg-hairline dark:bg-hairline sm:inline-block" />
 
+          <button
+            type="button"
+            onClick={() => onUpdateFilter('is_favorite', !query.is_favorite)}
+            className={`tactile-press inline-flex shrink-0 items-center gap-1 rounded-theme-pill border px-3 py-1.5 text-xs font-medium transition-all ${
+              query.is_favorite
+                ? 'border-gold bg-gold text-white shadow-theme-btn dark:border-gold dark:bg-gold dark:text-canvas'
+                : 'border-hairline bg-subtle/80 text-ink-muted hover:border-gold/50 hover:text-gold dark:border-hairline dark:bg-subtle/80 dark:text-ink-muted dark:hover:text-gold'
+            }`}
+          >
+            <Star className={`h-3 w-3 ${query.is_favorite ? 'fill-current' : ''}`} />
+            <span>我的最愛</span>
+          </button>
+
           {qualityFlags.map((flag) => {
             const active = Boolean(query[flag.key]);
             return (
@@ -225,6 +242,20 @@ export const SearchFilterBar: React.FC<SearchFilterBarProps> = ({
             }`}
           >
             FC2
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onUpdateFilter('is_locked', !query.is_locked)}
+            title="篩選已鎖定元數據（防止自動爬蟲覆蓋）的作品"
+            className={`tactile-press inline-flex shrink-0 items-center gap-1 rounded-theme-pill border px-3 py-1.5 text-xs font-medium transition-all ${
+              query.is_locked
+                ? 'border-stock bg-stock text-white shadow-theme-btn dark:border-stock dark:bg-stock dark:text-canvas'
+                : 'border-hairline bg-subtle/80 text-ink-muted hover:border-stock/50 hover:text-stock dark:border-hairline dark:bg-subtle/80 dark:text-ink-muted dark:hover:text-stock'
+            }`}
+          >
+            <Lock className="h-3 w-3" />
+            <span>已鎖定</span>
           </button>
         </div>
 

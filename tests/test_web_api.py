@@ -848,6 +848,82 @@ class TestWebAPI(unittest.TestCase):
         self.assertEqual(det["video"]["series"], "脅迫スイートルーム")
         self.assertEqual(det["video"]["series_zh"], "脅迫套房")
 
+    def test_favorite_toggle_and_locked_filter(self) -> None:
+        conn = connect_db(self.db_path)
+        try:
+            row = conn.execute(
+                "SELECT video_id, updated_at FROM videos ORDER BY video_id LIMIT 1"
+            ).fetchone()
+            target_vid = int(row["video_id"])
+            orig_updated_at = row["updated_at"]
+            conn.execute(
+                "UPDATE videos SET is_metadata_locked = 1 WHERE video_id = ?",
+                (target_vid,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+        # 1. 已鎖定篩選膠囊
+        st, locked_res = self._req_json("GET", "/api/search?stock=all&is_locked=1")
+        self.assertEqual(st, 200)
+        self.assertEqual(locked_res["total"], 1)
+        self.assertEqual(locked_res["items"][0]["video_id"], target_vid)
+        self.assertFalse(locked_res["items"][0]["is_favorite"])
+
+        # 2. 即使已鎖定 metadata 仍可切換我的最愛，且不改動 updated_at
+        st, fav_on = self._req_json("POST", f"/api/videos/{target_vid}/favorite", {"is_favorite": True})
+        self.assertEqual(st, 200)
+        self.assertTrue(fav_on["is_favorite"])
+        self.assertIsNotNone(fav_on["favorited_at"])
+
+        st, det_on = self._req_json("GET", f"/api/videos/{target_vid}")
+        self.assertEqual(st, 200)
+        self.assertTrue(det_on["video"]["is_favorite"])
+        self.assertIsNotNone(det_on["video"]["favorited_at"])
+        self.assertEqual(det_on["video"]["updated_at"], orig_updated_at)
+
+        # 3. 我的最愛篩選膠囊
+        st, fav_res = self._req_json("GET", "/api/search?stock=all&is_favorite=1")
+        self.assertEqual(st, 200)
+        self.assertEqual(fav_res["total"], 1)
+        self.assertEqual(fav_res["items"][0]["video_id"], target_vid)
+        self.assertTrue(fav_res["items"][0]["is_favorite"])
+
+        # 4. 唯讀模式：查詢可用（200）、寫入禁止（403）
+        ro_server = create_server(
+            host="127.0.0.1",
+            port=0,
+            settings=self.settings,
+            static_dir=self.tmp_dir / "dist",
+            logger=self.logger,
+            readonly=True,
+        )
+        ro_url = f"http://127.0.0.1:{ro_server.server_port}"
+        threading.Thread(target=ro_server.serve_forever, daemon=True).start()
+        try:
+            with urlopen(f"{ro_url}/api/search?stock=all&is_favorite=1&is_locked=1", timeout=5) as r:
+                ro_res = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(ro_res["total"], 1)
+            req = Request(
+                f"{ro_url}/api/videos/{target_vid}/favorite",
+                data=json.dumps({"is_favorite": False}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(HTTPError) as ctx:
+                urlopen(req, timeout=5)
+            self.assertEqual(ctx.exception.code, 403)
+        finally:
+            ro_server.shutdown()
+            ro_server.server_close()
+
+        # 5. 取消收藏
+        st, fav_off = self._req_json("POST", f"/api/videos/{target_vid}/favorite", {"is_favorite": False})
+        self.assertEqual(st, 200)
+        self.assertFalse(fav_off["is_favorite"])
+        self.assertIsNone(fav_off["favorited_at"])
+
 
 if __name__ == "__main__":
     unittest.main()

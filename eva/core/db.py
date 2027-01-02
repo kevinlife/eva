@@ -401,3 +401,21 @@ def ensure_series_translations_table(conn: sqlite3.Connection) -> None:
         conn.execute(
             "ALTER TABLE series_translations ADD COLUMN provider TEXT NOT NULL DEFAULT 'manual'"
         )
+
+
+def ensure_video_favorite_columns(conn: sqlite3.Connection) -> None:
+    """確保 videos 表包含我的最愛欄位（is_favorite / favorited_at）與部分索引（僅於可寫連線呼叫）。"""
+    cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(videos)").fetchall()}
+    if "is_favorite" not in cols:
+        conn.execute(
+            "ALTER TABLE videos ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0 CHECK (is_favorite IN (0, 1))"
+        )
+    if "favorited_at" not in cols:
+        conn.execute("ALTER TABLE videos ADD COLUMN favorited_at TEXT")
+    conn.execute(
+        """
+        CREATE INDEX IF NOT EXISTS idx_videos_favorite
+        ON videos(favorited_at DESC, video_id DESC)
+        WHERE is_favorite = 1
+        """
+    )

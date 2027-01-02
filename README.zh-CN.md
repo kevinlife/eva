@@ -17,7 +17,8 @@
   - **移动设备／Pixel Fold 11 折叠封面屏（`< 720px`）**：单栏高触控卡片流、一键复制路径／最佳磁力按钮、底部悬浮导航坞。
 - **高速检索与筛选**：
   - 支持番号（含旧码变体与压缩键）、演员、中日文片名、片商、发行日期区间与存储池筛选（SQLite FTS5 Trigram 二阶段查询）。
-  - 快速筛选列：**`全部作品`、`审查`**（默认 — 最近 30 日（含）内入库、具备磁力链接与封面且尚未于 NAS 在库）、**`NAS 在库`、`仅磁力`、`在库＋磁力`、`无库存记录`**，以及画质与资产条件（与后端权重逻辑一致，全设备自动折行显示）：**`清晰无码` ＞ `4K` ＞ `无码` ＞ `中字` ＞ `仅封面` ＞ `多档版本` ＞ `缺片名` ＞ `FC2`**。
+  - 快速筛选列：**`全部作品`、`审查`**（默认 — 最近 30 日（含）内入库、具备磁力链接与封面且尚未于 NAS 在库）、**`NAS 在库`、`仅磁力`、`在库＋磁力`、`无库存记录`**，以及收藏、画质与资产条件（与后端权重逻辑一致，全设备自动折行显示）：**`★ 我的最爱`** · **`清晰无码` ＞ `4K` ＞ `无码` ＞ `中字` ＞ `仅封面` ＞ `多档版本` ＞ `缺片名` ＞ `FC2` ＞ `🔒 已锁定`**（于默认「审查」下启用「我的最爱」或「已锁定」会自动切换为「全部作品」）。
+  - **单人「我的最爱」**：首页各卡片标题前与详情页顶部工具栏皆提供星星／收藏切换（`POST /api/videos/<id>/favorite`，自动迁移 `videos.is_favorite` / `favorited_at`；乐观更新、防手滑暂留画面、不动 `updated_at`、不受 `is_metadata_locked` 阻挡）。只读模式保留两组筛选胶囊并仅显示静态实心星。
   - 双向排序切换：排序下拉菜单精简为 5 字段（**发行日期／评分／文件容量／更新时间／番号**），旁侧提供 **升序／降序切换图标按钮**（后端支持完整 10 组排序，空值／无评分／0 B／无番号一律置底）。
   - 精简导航与系统运维：移除顶部导航栏中央四颗分页按钮（左上角品牌标志返回首页、右侧按钮进入 **「系统运维」**，只读模式显示「典藏统计」）；「系统运维」通过分页栏（`?tab=overview|hot|jobs|online`）整合 **系统总览**、**热门查询**、**搬移任务** 与 **在线查询**（管理与运维功能一律于只读模式隐藏，只读模式仅显示单页并隐藏分页栏），移动端底部导航精简为 **「检索」** 与 **「系统运维」** 两项。**「系统总览」** 于 5×2 核心计数矩阵下方统一排列三条同规格操作列（仅非只读模式显示）：**在线播放器引擎**、**系列繁体中文对照**（**「补齐未翻译系列」**）与 **数据库在线备份**（显示 `EVA_BACKUP_DIR` 最新 `.db` 备份时间与大小），核心计数矩阵第 10 格显示 **「磁力链接总数」**，且每次进入或切换回「系统总览」时自动重检存储池挂载状态与统计。存储池列表按名称（`root_code`）顺序排列、离线存储池默认收起（可展开），并于非只读模式动态新增 **`Aria2下载池`**（`ARIA2_INBOX`）挂载监控与待入库文件数统计（`/app/inbox` 启用 `rslave` 挂载传播并透传 `EVA_HOST_INBOX_DIR`）；同时支持 Docker 容器通用路径自动映射并排除未挂载的空占位目录。
   - **热门查询（`?tab=hot`，仅非只读模式显示）**：整合 **热门演员**、**热门片商（Maker）**、**热门系列（Series）** 与 **热门番号前缀（Prefix）** 四大胶囊排行，支持 `Top 30 / 60 / 100` 切换（默认 `60`）与顶部即时关键字筛选（后端 `GET /api/ops/hot-facets` 于只读模式强制返回 `403`）。系列支持通过 `series_translations` 对照表（`scripts/import_series_translations.py`，380 笔）在热门查询、筛选标签、详情页与资料补齐窗口统一显示 **`原文（中文）`**，并支持同时以日文原名或中文关键字搜索（无译名的新系列自动仅显示原文）。启用 `EVA_AUTO_TRANSLATE_SERIES=true`（默认）时，由 `enrich`、`fetch`、在线查询导入或编辑存档写入的新系列会自动通过免密钥端点（Google 字典批量主力＋MyMemory 备用，`INSERT OR IGNORE` 不覆盖人工译文）补齐繁体中文对照，「系统运维 → 系统总览」并提供 **「补齐未翻译系列」** 手动按钮（`POST /api/ops/series/translate`）。点击任一胶囊即跳转首页「全部作品」、清除手打搜索关键字并精准筛选（`/api/search` 同步支持 `maker` 与 `series` 筛选并强化一般番号前缀边界匹配）。
@@ -38,7 +39,7 @@
   - 缩略图缓存存放于 `EVA_THUMB_CACHE_DIR`（`<cover_dir>/.thumbs/`），维持与 `EVA_COVERS` 相同的 **镜像子目录结构**（例：`.thumbs/S/SNOS/SNOS-535/1490442L_C_w560.webp`）。
   - 缩略图 API 支持文件指纹版本参数 `?v=`（带 `?v=` 返回 `public, max-age=604800, immutable`；无 `?v=` 返回 `public, max-age=0, must-revalidate`），原图升级后浏览器立即失效更新；并统一移动／折叠／桌面卡片与详情封面为 `3:2` 比例（`object-top` 对齐防切头）。
 - **只读查询模式（`EVA_READONLY=true` / `--readonly`）**：
-  - 后端所有 `POST` / `PATCH` / `DELETE` 与 `/api/ops/hot-facets`、`/api/ops/series/translate`、`/api/jobs*`、`/api/pilot/*`、`/api/videos/*/cover-from-url`、`/api/media/*/play-session`、`/api/media/*/stream`、`/api/stream/*` 一律返回 `403 Forbidden`。
+  - 后端所有 `POST` / `PATCH` / `DELETE` 与 `/api/ops/hot-facets`、`/api/ops/series/translate`、`/api/jobs*`、`/api/pilot/*`、`/api/videos/*/cover-from-url`、`/api/videos/*/favorite`、`/api/media/*/play-session`、`/api/media/*/stream`、`/api/stream/*` 一律返回 `403 Forbidden`。
   - 前端自动隐藏「热门查询」、「搬移任务」、「在线查询」、「播放」按钮、「播放器引擎」开关、「补齐未翻译系列」按钮、「编辑／锁定／设为主封面」与「在线备份」按钮，并将「系统运维」切换为「典藏统计」（隐藏单一分页栏）。
   - 精简版 `Stage 2 (viewer)` Docker 镜像与 `eva-viewer` 查询包维持零 `ffmpeg` 与零 `eva/services/streamer.py` 依赖。
 
@@ -146,7 +147,7 @@ docker compose -f docker-compose.viewer.yml up -d --build
 
 ## 五、开发与测试
 ```bash
-# 后端与 API 测试（47 项）
+# 后端与 API 测试（48 项）
 python3 -m unittest discover -s tests -v
 
 # 前端组件架构与类型检查（于 web-react/）

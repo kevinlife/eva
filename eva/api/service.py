@@ -21,7 +21,7 @@ import threading
 import time
 from typing import Any
 
-from eva.core.db import backup_db, connect_db, sync_video_fts
+from eva.core.db import backup_db, connect_db, ensure_video_favorite_columns, sync_video_fts
 from eva.core.logger import now_file_ts
 from eva.core.normalizer import (
     classify_asset_type,
@@ -78,6 +78,13 @@ def _has_series_translations_table(conn: sqlite3.Connection) -> bool:
     )
 
 
+def _has_video_favorite_column(conn: sqlite3.Connection) -> bool:
+    return any(
+        str(r[1]) == "is_favorite"
+        for r in conn.execute("PRAGMA table_info(videos)").fetchall()
+    )
+
+
 def _get_series_zh_map(conn: sqlite3.Connection, names: list[str]) -> dict[str, str]:
     cleaned = sorted({str(n).strip() for n in names if str(n or "").strip()})
     if not cleaned or not _has_series_translations_table(conn):
@@ -104,6 +111,16 @@ class EvaService:
         self._mount_overrides: dict[str, bool] = {}
         self._mount_checked_at: str | None = None
         self._mount_initialized = False
+        if not self.readonly and self.settings.db_path.is_file():
+            try:
+                _conn = self._connect(read_only=False)
+                try:
+                    ensure_video_favorite_columns(_conn)
+                    _conn.commit()
+                finally:
+                    _conn.close()
+            except Exception:
+                pass
 
     def _now_utc8_str(self) -> str:
         tz_utc8 = timezone(timedelta(hours=8))
@@ -685,6 +702,8 @@ class EvaService:
         multi_file: bool = False,
         code_only: bool = False,
         has_cover: bool = False,
+        is_locked: bool = False,
+        is_favorite: bool = False,
         code_prefix: str = "",
         actor: str = "",
         maker: str = "",
@@ -865,6 +884,8 @@ class EvaService:
             where_clauses.append("(v.title IS NULL OR TRIM(v.title) = '')")
         if has_cover:
             where_clauses.append(has_cover_expr)
+        if is_locked:
+            where_clauses.append("v.is_metadata_locked = 1")
         if code_prefix.strip():
             pfx = code_prefix.strip().upper()
             if pfx == "FC2":
@@ -983,6 +1004,11 @@ class EvaService:
 
         conn = self._connect(read_only=True)
         try:
+            if is_favorite:
+                if _has_video_favorite_column(conn):
+                    where_sql = f"{where_sql} AND v.is_favorite = 1"
+                else:
+                    where_sql = f"{where_sql} AND 1 = 0"
             total = int(
                 conn.execute(
                     f"SELECT COUNT(*) FROM videos v WHERE {where_sql}",
@@ -1030,13 +1056,15 @@ class EvaService:
         placeholders = ",".join("?" for _ in video_ids)
         resolver = PathResolver.from_db(conn)
 
+        has_fav_col = _has_video_favorite_column(conn)
+        fav_select = ", is_favorite, favorited_at" if has_fav_col else ""
         videos_by_id = {
             int(r["video_id"]): dict(r)
             for r in conn.execute(
                 f"""
                 SELECT video_id, code_status, canonical_code, title, original_title,
                        release_date, director, maker, series, notes,
-                       metadata_source, is_metadata_locked, created_at, updated_at
+                       metadata_source, is_metadata_locked, created_at, updated_at{fav_select}
                 FROM videos
                 WHERE video_id IN ({placeholders})
                 """,
@@ -1178,6 +1206,7 @@ class EvaService:
                     "director": v["director"],
                     "series": v["series"],
                     "is_metadata_locked": bool(v["is_metadata_locked"]),
+                    "is_favorite": bool(v.get("is_favorite", 0)),
                     "updated_at": v["updated_at"],
                     "actors": actors_by_vid.get(vid, []),
                     "has_nas_stock": len(vid_files) > 0,
@@ -1408,6 +1437,8 @@ class EvaService:
 
             v_dict = dict(row)
             v_dict["is_metadata_locked"] = bool(v_dict["is_metadata_locked"])
+            v_dict["is_favorite"] = bool(v_dict.get("is_favorite", 0))
+            v_dict["favorited_at"] = v_dict.get("favorited_at")
             s_val = str(v_dict.get("series") or "").strip()
             v_dict["series_zh"] = (
                 _get_series_zh_map(conn, [s_val]).get(s_val) if s_val else None
@@ -1516,6 +1547,51 @@ class EvaService:
                 pass
 
         return self.get_video_detail(video_id)
+
+    def set_video_favorite(self, video_id: int, is_favorite: bool) -> dict[str, Any] | None:
+        """切換單筆作品的我的最愛狀態（不動 updated_at、不重算 FTS5、不受 metadata 鎖定阻擋）。"""
+        self._require_writable()
+        from eva.core.eva_writer import now_utc8_str
+
+        conn = self._connect(read_only=False)
+        try:
+            ensure_video_favorite_columns(conn)
+            cur_id = int(video_id)
+            visited: set[int] = set()
+            row = None
+            while True:
+                if cur_id in visited:
+                    break
+                visited.add(cur_id)
+                row = conn.execute(
+                    "SELECT video_id, merged_into_video_id FROM videos WHERE video_id = ?",
+                    (cur_id,),
+                ).fetchone()
+                if not row:
+                    return None
+                if row["merged_into_video_id"] is not None:
+                    cur_id = int(row["merged_into_video_id"])
+                    continue
+                break
+            if not row:
+                return None
+
+            vid = int(row["video_id"])
+            fav_bool = bool(is_favorite)
+            fav_at = now_utc8_str() if fav_bool else None
+            with conn:
+                conn.execute(
+                    "UPDATE videos SET is_favorite = ?, favorited_at = ? WHERE video_id = ?",
+                    (1 if fav_bool else 0, fav_at, vid),
+                )
+            return {
+                "ok": True,
+                "video_id": vid,
+                "is_favorite": fav_bool,
+                "favorited_at": fav_at,
+            }
+        finally:
+            conn.close()
 
     def translate_missing_series_now(self, *, limit: int | None = None) -> dict[str, Any]:
         """手動同步補齊未翻譯的系列（僅非唯讀模式可用，延遲匯入維持 viewer 隔離）。"""
